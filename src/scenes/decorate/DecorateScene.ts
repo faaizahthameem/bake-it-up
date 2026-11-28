@@ -16,6 +16,7 @@ import { inkStroke, sparkle } from '../../art/style';
 import { Guide } from '../../ui/Guide';
 import { StageHud } from '../../ui/StageHud';
 import { el } from '../../ui/dom';
+import { race } from '../../net/RaceSession';
 
 type Tool = 'frost' | 'pipe' | 'sprinkle' | 'topping' | 'eraser';
 type Phase = 'intro' | 'edit' | 'photo';
@@ -372,6 +373,7 @@ export class DecorateScene implements Scene {
     this.root.append(flash);
     setTimeout(() => flash.remove(), 900);
     const url = this.renderPolaroid();
+    if (race.active) void shrink(url).then((small) => race.sendPhoto(small));
     const tops = this.cake.decos.filter((d) => d.kind === 'topping').length;
     const sprinkles = this.cake.decos.reduce((a, d) => a + (d.kind === 'sprinkles' ? d.items.length : 0), 0);
     const pipes = this.cake.decos.filter((d) => d.kind === 'pipe').length;
@@ -406,7 +408,11 @@ export class DecorateScene implements Scene {
     again.addEventListener('click', () => this.bakeAgain());
     const menu = el('button', { class: 'btn-soft', type: 'button' }, 'Main menu');
     menu.addEventListener('click', () => this.goHome());
-    wrap.querySelector('.photo-card .rc-actions')!.append(again, menu);
+    if (race.active) {
+      const back = el('button', { class: 'btn-soft', type: 'button' }, 'Back to podium');
+      back.addEventListener('click', () => { sfx.click(); void this.app.manager.go('podium', { kicker: 'Bake-Off', title: 'Cake gallery' }); });
+      wrap.querySelector('.photo-card .rc-actions')!.append(back);
+    } else wrap.querySelector('.photo-card .rc-actions')!.append(again, menu);
     keep.addEventListener('click', () => {
       sfx.click();
       wrap.remove();
@@ -511,6 +517,20 @@ export class DecorateScene implements Scene {
       top, side, k: this.k, cx: this.cx, baseY: this.baseY,
     };
   }
+}
+
+/** Downscale the polaroid to a small JPEG so it travels quickly to friends. */
+function shrink(url: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = 360; c.height = 440;
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', 0.8));
+    };
+    img.src = url;
+  });
 }
 
 // ================================================================= tray icons

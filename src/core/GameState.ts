@@ -1,5 +1,6 @@
 import type { IngredientId } from '../data/ingredients';
 import { RECIPES, type Recipe } from '../data/recipes';
+import { race } from '../net/RaceSession';
 
 export type ControlMode = 'hand' | 'mouse';
 export type StageId = 'grocery' | 'prep' | 'mixing' | 'oven' | 'decorate';
@@ -58,6 +59,7 @@ class GameStore {
 
   completeStage(id: StageId, result: StageResult) {
     this.set({ results: { ...this.s.results, [id]: result } });
+    race.stageDone(id, result);
   }
 }
 

@@ -1,4 +1,5 @@
 import { el } from './dom';
+import { race } from '../net/RaceSession';
 import type { ControlMode } from '../core/GameState';
 
 const ICON_UNDO = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10a6 6 0 010 12h-3" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>';
@@ -42,7 +43,7 @@ export class StageHud {
 
   constructor(parent: HTMLElement, o: StageHudOpts) {
     const home = el('button', { class: 'icon-btn home-btn', type: 'button', 'aria-label': 'Back to menu', html: ICON_HOME });
-    home.addEventListener('click', () => o.onHome());
+    home.addEventListener('click', () => (race.racing ? this.confirmLeave(o) : o.onHome()));
     this.timer = el('span', {}, '0:00');
     this.undo = el('button', { class: 'undo-btn', type: 'button', 'aria-label': 'Undo', html: `${ICON_UNDO}<span>${o.undoLabel ?? 'Undo'}</span>` });
     this.undo.disabled = true;
@@ -59,7 +60,18 @@ export class StageHud {
     parent.append(this.root);
   }
 
-  setTimer(sec: number) { this.timer.textContent = fmtTime(sec); }
+  /** In a race the clock shows total race time, so everyone compares the same number. */
+  setTimer(sec: number) { this.timer.textContent = fmtTime(race.racing ? race.raceTime : sec); }
+
+  private confirmLeave(o: StageHudOpts) {
+    if (this.root.querySelector('.leave-pop')) return;
+    const stay = el('button', { class: 'btn-soft', type: 'button' }, 'Keep baking');
+    const go = el('button', { class: 'btn-soft danger', type: 'button' }, 'Leave race');
+    const pop = el('div', { class: 'leave-pop', 'data-ui': '' }, el('b', {}, 'Leave the Bake-Off?'), el('small', {}, 'Your friends will see you left.'), el('div', { class: 'rc-actions' }, stay, go));
+    stay.addEventListener('click', () => pop.remove());
+    go.addEventListener('click', () => { pop.remove(); race.leave(); o.onHome(); });
+    this.root.append(pop);
+  }
 
   setUndo(enabled: boolean, urgent = false) {
     this.undo.disabled = !enabled;
@@ -93,9 +105,9 @@ export class StageHud {
       li.style.animationDelay = `${0.8 + i * 0.1}s`;
       basket.append(li);
     });
-    const replay = el('button', { class: 'btn-soft', type: 'button' }, 'Play again');
+    const replay = el('button', { class: 'btn-soft', type: 'button', ...(race.racing ? { hidden: '' } : {}) }, 'Play again');
     replay.addEventListener('click', () => r.onReplay());
-    const menu = el('button', { class: 'btn-soft', type: 'button' }, 'Main menu');
+    const menu = el('button', { class: 'btn-soft', type: 'button', ...(race.racing ? { hidden: '' } : {}) }, 'Main menu');
     menu.addEventListener('click', () => r.onHome());
     const next = el('button', { class: r.next.onClick ? 'btn-next ready' : 'btn-next', type: 'button' },
       el('span', {}, r.next.label), r.next.sub ? el('small', {}, r.next.sub) : null);

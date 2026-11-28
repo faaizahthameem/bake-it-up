@@ -1,4 +1,5 @@
 import { el } from './dom';
+import { race } from '../net/RaceSession';
 
 export interface ChecklistEntry { id: string; img: string; label: string }
 
@@ -46,6 +47,8 @@ export class Checklist {
   /** Highlights the step the player should do next. */
   setActive(id: string | null) {
     for (const [k, li] of this.rows) li.classList.toggle('active', k === id);
+    const label = id ? this.rows.get(id)?.querySelector('.sl-name')?.textContent ?? '' : '';
+    race.setStatusLabel(label);
   }
 
   setLabel(id: string, text: string) {
@@ -63,5 +66,6 @@ export class Checklist {
     const total = this.rows.size;
     this.bar.style.width = `${(n / total) * 100}%`;
     this.count.textContent = `${n}/${total}`;
+    race.reportFrac(n / total, `${n}/${total} ticked off`);
   }
 }
