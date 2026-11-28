@@ -12,14 +12,15 @@ import {
   OVEN, drawOven, drawTin, drawCoolingRack, drawSkewer, drawSideCounter, drawFloorStrip, drawDialGuide, crustColor,
   type CakeLook,
 } from '../../art/oven';
-import { drawHeroCake } from '../../art/props';
-import { decorSprite, panSprite, ingredientSprite } from '../../art/sprites';
+import { decorSprite, panSprite, dessertSprite, ingredientSprite } from '../../art/sprites';
 import { blinkAmount, inkStroke, type Mood } from '../../art/style';
 import { Guide } from '../../ui/Guide';
 import { Checklist } from '../../ui/Checklist';
 import { StageHud, fmtTime, starsFor } from '../../ui/StageHud';
 import { el } from '../../ui/dom';
 import { race } from '../../net/RaceSession';
+import { recipeLook, bakeNoun, panName, blend, tinted } from '../../data/recipeLook';
+import { drawCake, drawStand } from '../../art/decorate';
 
 type Phase = 'intro' | 'play' | 'complete';
 type Stage = 'preheat' | 'load' | 'bake' | 'unload' | 'reveal';
@@ -52,6 +53,10 @@ export class OvenScene implements Scene {
   private recipeBake = game.state.recipe.bake;
   /** Perfect bake time for this recipe (game minutes); visuals and clock scale from it. */
   private ideal = (this.recipeBake.done[0] + this.recipeBake.done[1]) / 2;
+  private rlook = recipeLook(game.state.recipe);
+  /** "cupcakes" / "cake" and the matching pan, for messages. */
+  private noun = bakeNoun(game.state.recipe);
+  private panWord = panName(game.state.recipe.pan);
   private air = game.state.batter?.air ?? 0.9;
 
   // oven
@@ -109,9 +114,9 @@ export class OvenScene implements Scene {
     this.hud = new StageHud(this.root, { stage: 4, title: 'Oven Baking', onHome: () => this.goHome() });
     this.list = new Checklist(this.root, 'Baking steps', game.state.recipe.name, [
       { id: 'preheat', img: decorSprite('oven'), label: `Preheat ${this.recipeBake.temp}°C` },
-      { id: 'load', img: panSprite(game.state.recipe.pan, false), label: 'Cake in' },
+      { id: 'load', img: panSprite(game.state.recipe.pan, false), label: `${this.noun[0].toUpperCase()}${this.noun.slice(1)} in` },
       { id: 'bake', img: panSprite(game.state.recipe.pan, true), label: 'Bake till golden' },
-      { id: 'reveal', img: decorSprite('cupcake'), label: 'Cool & reveal' },
+      { id: 'reveal', img: dessertSprite(game.state.recipe.pan), label: 'Cool & reveal' },
     ], true);
     this.guide = new Guide(this.root);
     this.picker = new Picker<Target>(this.app.input);
@@ -207,7 +212,8 @@ export class OvenScene implements Scene {
     const f = this.bakeMin / this.ideal;
     const rise = clamp(this.bakeMin / (this.ideal * 0.67)) * (0.55 + this.air * 0.45) * (this.sank ? 0.55 : 1);
     const mood: Mood = f < 0.55 ? 'sleepy' : f < 0.9 ? 'happy' : f <= 1.15 ? 'cheer' : f < 1.3 ? 'wow' : 'oops';
-    return { rise, bake: f, sunk: this.sank, mood, blink: blinkAmount(this.t, 6), pan: game.state.recipe.pan };
+    return { rise, bake: f, sunk: this.sank, mood, blink: blinkAmount(this.t, 6), pan: game.state.recipe.pan,
+      tint: this.rlook.tint ? { color: this.rlook.tint, k: this.rlook.strength } : null, speckles: this.rlook.speckles };
   }
 
   // ================================================================= interaction
@@ -263,7 +269,7 @@ export class OvenScene implements Scene {
       this.heating = true;
       sfx.correct();
       this.ovenMood = 'wow'; this.ovenMoodT = 2;
-      this.guide.say(`${v}°C is the sweet spot for a sponge. The oven’s heating up — wait for the ding! You can get the cake tin ready meanwhile.`,
+      this.guide.say(`${v}°C is the sweet spot for these ${this.noun}. The oven’s heating up — wait for the ding! You can get the ${this.panWord} ready meanwhile.`,
         { title: 'Preheating…', tone: 'good', mood: 'cheer', ms: 7000 });
       return;
     }
@@ -389,7 +395,7 @@ export class OvenScene implements Scene {
     game.completeStage('oven', { timeSec: this.playTime, mistakes: this.mistakes, stars });
     sfx.fanfare();
     this.fx.rain(this.W, 220);
-    this.guide.say(`You baked a ${game.state.recipe.name} from shopping list to golden sponge. Chef Bun is SO proud of you!`,
+    this.guide.say(`You baked a ${game.state.recipe.name} from shopping list to golden ${this.noun}. Chef Bun is SO proud of you!`,
       { title: 'You did it!', tone: 'good', mood: 'cheer', ms: 0 });
 
     const res = game.state.results;
@@ -643,7 +649,7 @@ export class OvenScene implements Scene {
     if (hp && this.phase === 'play' && !this.dialHeld && !this.doorHeld && this.tin !== 'held') {
       if (hp === 'knob') this.tag(ctx, 'Temperature · turn', k.x, k.y - k.r - 40 * this.os, palette.white);
       if (hp === 'handle') { const h = this.handlePos(); this.tag(ctx, 'Door · pull down', h.x, h.y - 40 * this.os, palette.white); }
-      if (hp === 'tin') { const p = this.tin === 'counter' ? this.tinHome() : this.inOvenPos(); this.tag(ctx, 'Cake tin · move', p.x, p.y - 120 * this.os, palette.white); }
+      if (hp === 'tin') { const p = this.tin === 'counter' ? this.tinHome() : this.inOvenPos(); this.tag(ctx, `${this.panWord[0].toUpperCase()}${this.panWord.slice(1)} · move`, p.x, p.y - 120 * this.os, palette.white); }
     }
 
     // reveal: the finished cake
@@ -651,13 +657,22 @@ export class OvenScene implements Scene {
       const k2 = ease.outBack(clamp((this.revealT - 1.6) / 0.8));
       ctx.fillStyle = `rgba(255,248,236,${0.55 * clamp((this.revealT - 1.6) / 0.5)})`;
       ctx.fillRect(0, 0, this.W, this.H);
-      const sc = this.s * 1.1 * k2;
-      ctx.save(); ctx.translate(this.W / 2, this.H * 0.9); ctx.scale(sc, sc);
+      // the actual bake: round cake, cupcake or cookie, in its baked colour
+      const sc = this.s * 1.75 * k2;
+      ctx.save(); ctx.translate(this.W / 2, this.H * 0.74); ctx.scale(sc, sc);
       ctx.rotate(Math.sin(t * 1.4) * 0.015);
-      drawHeroCake(ctx, t, blinkAmount(t, 2));
+      const lk = this.look();
+      drawStand(ctx);
+      drawCake(ctx, { crust: this.revealCrust(lk.bake), frosting: { color: null, style: 'full' }, frostAnim: 1, decos: [], pan: game.state.recipe.pan ?? 'round', sponge: tinted('#F7DDA8', this.rlook), speckles: this.rlook.speckles }, t);
       ctx.restore();
     }
     this.fx.draw(ctx);
+  }
+
+  /** Crust colour of the finished bake, including the recipe tint (e.g. cocoa). */
+  private revealCrust(bake: number) {
+    const base = crustColor(bake);
+    return this.rlook.tint ? blend(base, this.rlook.tint, this.rlook.strength * 0.85) : base;
   }
 
   private tinAt(ctx: CanvasRenderingContext2D, x: number, y: number, look: CakeLook, rot = 0) {

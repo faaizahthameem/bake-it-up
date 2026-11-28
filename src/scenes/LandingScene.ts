@@ -10,7 +10,8 @@ import { ingredientSprite, decorSprite, type DecorId } from '../art/sprites';
 import type { IngredientId } from '../data/ingredients';
 import { el } from '../ui/dom';
 import { RECIPES } from '../data/recipes';
-import { checkRecipe, geminiEnabled } from '../core/gemini';
+import { geminiEnabled } from '../core/gemini';
+import { RecipePicker } from '../ui/RecipePicker';
 
 const LOGO = ['B', 'a', 'k', 'e', 'I', 't', 'U', 'p'] as const;
 
@@ -41,8 +42,7 @@ export class LandingScene implements Scene {
   private cards: Record<ControlMode, HTMLButtonElement> = {} as never;
   private starting = false;
   private startLabel!: HTMLElement;
-  private recipeStatus!: HTMLElement;
-  private checking = false;
+  private picker: RecipePicker | null = null;
 
   constructor(private app: App) {}
 
@@ -73,20 +73,6 @@ export class LandingScene implements Scene {
       logo.append(s);
     });
 
-    const journey = el('ol', { class: 'journey' });
-    const steps: [string, string, boolean][] = [
-      ['Shop', ingredientSprite('flour'), true],
-      ['Prep', ingredientSprite('eggs'), true],
-      ['Mix', decorSprite('whisk'), true],
-      ['Bake', decorSprite('tinBaked'), true],
-      ['Decorate', decorSprite('cupcake'), true],
-    ];
-    steps.forEach(([name, src, open], i) => {
-      journey.append(el('li', { class: open ? 'open' : 'soon' },
-        el('span', { class: 'j-icon' }, el('img', { src, alt: '' })),
-        el('span', { class: 'j-text' }, el('b', {}, `${i + 1}. ${name}`), el('small', {}, open ? (i === 0 ? 'Play' : name === 'Decorate' ? 'Bonus' : 'Next') : 'Soon'))));
-    });
-
     this.cards.hand = this.controlCard('hand', 'Hand magic', 'Pinch to grab.', handIcon());
     this.cards.mouse = this.controlCard('mouse', 'Mouse or touch', 'Click and drag.', mouseIcon());
     this.statusEl = el('div', { class: 'control-status', role: 'status' });
@@ -99,12 +85,11 @@ export class LandingScene implements Scene {
       el('span', { class: 'bf-avs', html: '<i></i><i></i><i></i>' }), el('span', {}, 'Play with friends'));
     friends.addEventListener('click', () => {
       sfx.unlock(); sfx.click();
-      void this.app.manager.go('lobby', { kicker: 'Multiplayer', title: 'Bake-Off!', subtitle: 'Race your friends to the perfect sponge' });
+      void this.app.manager.go('lobby', { kicker: 'Multiplayer', title: 'Bake-Off!', subtitle: 'Race your friends to the perfect bake' });
     });
 
     const copy = el('section', { class: 'hero-copy' },
       logo,
-      journey,
       el('div', { class: 'control-pick' },
         el('div', { class: 'control-head' }, 'How do you want to play?'),
         el('div', { class: 'control-cards' }, this.cards.hand, this.cards.mouse),
@@ -129,58 +114,16 @@ export class LandingScene implements Scene {
     this.selectMode(this.mode, false);
   }
 
-  /** "Bake your own" box: Gemini checks the recipe can be made with what's in the kitchen. */
+  /** "Bake your own" box: Gemini checks the recipe can be made in our kitchen. */
   private recipeBox() {
     // Each visit starts from the default recipe until a new one is approved.
-    game.set({ recipe: RECIPES.classicSponge });
-    const input = el('input', {
-      class: 'recipe-input', type: 'text', maxlength: '300',
-      placeholder: 'e.g. Victoria sponge, pound cake, cupcakes…', 'aria-label': 'Your recipe',
+    game.setRecipe(RECIPES.classicSponge);
+    this.picker = new RecipePicker({
+      heading: 'What do you want to bake?',
+      onApproved: (r) => { game.setRecipe(r); this.startLabel.textContent = `Bake ${r.name}`; },
+      onCleared: () => { game.setRecipe(RECIPES.classicSponge); this.startLabel.textContent = 'Start Baking'; },
     });
-    const check = el('button', { class: 'recipe-check', type: 'button' }, 'Check');
-    this.recipeStatus = el('div', { class: 'control-status recipe-status', role: 'status' });
-    const run = async () => {
-      if (this.checking) return;
-      const text = input.value.trim();
-      if (!text) { this.recipeSay('Type a recipe you’d like to bake first!', 'bad'); input.focus(); return; }
-      this.checking = true;
-      check.disabled = true;
-      sfx.unlock(); sfx.click();
-      this.recipeSay('Chef Bun is reading your recipe…', 'wait');
-      const v = await checkRecipe(text);
-      this.checking = false;
-      check.disabled = false;
-      if (v.ok) {
-        game.set({ recipe: v.recipe });
-        this.startLabel.textContent = `Bake ${v.recipe.name}`;
-        this.recipeSay(`Yes, we can make it! ${v.message}`, 'ok');
-      } else {
-        game.set({ recipe: RECIPES.classicSponge });
-        this.startLabel.textContent = 'Start Baking';
-        this.recipeSay(`${v.message} Try a different recipe!`, 'bad');
-        input.select();
-      }
-    };
-    check.addEventListener('click', () => void run());
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void run(); });
-    // Editing after an answer means the old verdict no longer applies.
-    input.addEventListener('input', () => {
-      if (game.state.recipe.id !== RECIPES.classicSponge.id) {
-        game.set({ recipe: RECIPES.classicSponge });
-        this.startLabel.textContent = 'Start Baking';
-      }
-      this.recipeSay('', 'ok');
-    });
-    return el('div', { class: 'recipe-pick' },
-      el('div', { class: 'control-head' }, 'What do you want to bake?'),
-      el('div', { class: 'recipe-row' }, input, check),
-      this.recipeStatus);
-  }
-
-  private recipeSay(text: string, tone: 'ok' | 'wait' | 'bad') {
-    if (text && tone !== 'wait') { if (tone === 'ok') sfx.correct(); else sfx.wrong(); }
-    this.recipeStatus.textContent = text;
-    this.recipeStatus.dataset.tone = tone;
+    return this.picker.root;
   }
 
   private controlCard(mode: ControlMode, title: string, desc: string, icon: string) {
@@ -234,7 +177,7 @@ export class LandingScene implements Scene {
   }
 
   private start() {
-    if (this.starting || this.checking) return;
+    if (this.starting || this.picker?.checking) return;
     this.starting = true;
     sfx.unlock();
     sfx.click();

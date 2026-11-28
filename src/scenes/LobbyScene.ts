@@ -5,6 +5,8 @@ import { el } from '../ui/dom';
 import { avatar } from '../ui/RaceUi';
 import { race, randomName, PLAYER_COLORS, CODE_ALPHABET, MAX_PLAYERS } from '../net/RaceSession';
 import { TransportError } from '../net/PeerTransport';
+import { geminiEnabled } from '../core/gemini';
+import { RecipePicker, recipeChips } from '../ui/RecipePicker';
 
 type View = 'home' | 'join' | 'room';
 
@@ -24,6 +26,8 @@ export class LobbyScene implements Scene {
   private busy = false;
   private unsub: (() => void)[] = [];
   private onKey = (e: KeyboardEvent) => this.key(e);
+  /** Host's recipe box — kept across re-renders so typing isn't lost. */
+  private picker: RecipePicker | null = null;
 
   constructor(private app: App) {}
 
@@ -37,7 +41,7 @@ export class LobbyScene implements Scene {
       home,
       el('div', { class: 'lobby-wrap' },
         el('h1', { class: 'lobby-title' }, 'Bake-Off'),
-        el('p', { class: 'lobby-sub' }, 'Race up to 3 friends on their own devices — first golden sponge wins!'),
+        el('p', { class: 'lobby-sub' }, 'Race up to 3 friends on their own devices — the host picks the recipe, first one out of the oven wins!'),
         this.card, this.status));
     host.append(this.root);
     this.app.cursor.showForPointer = false;
@@ -121,6 +125,7 @@ export class LobbyScene implements Scene {
   }
 
   private renderRoom() {
+    const refocus = !!this.picker?.focused;
     const code = el('div', { class: 'code-boxes big' }, ...race.code.split('').map((c) => el('span', {}, c)));
     const link = `${location.origin}${location.pathname}?room=${race.code}`;
     const copy = el('button', { class: 'dt-chip', type: 'button' }, 'Copy invite link');
@@ -158,7 +163,29 @@ export class LobbyScene implements Scene {
     }
     this.card.append(
       el('div', { class: 'room-head' }, el('small', {}, 'Room code'), code, copy),
-      slots, actions);
+      slots, this.recipeSection(), actions);
+    if (refocus) this.picker?.focus();
+  }
+
+  /** Host picks what everyone bakes (checked by Gemini); guests see the choice. */
+  private recipeSection() {
+    const r = race.recipe;
+    const current = el('div', { class: 'room-recipe' },
+      el('div', { class: 'room-recipe-head' },
+        el('small', {}, race.isHost ? 'Everyone will bake' : 'Your host picked'),
+        el('b', {}, r.name)),
+      el('div', { class: 'recipe-preview' }, ...recipeChips(r)));
+    if (!race.isHost || !geminiEnabled()) return current;
+    if (!this.picker) {
+      this.picker = new RecipePicker({
+        heading: 'Choose what the room bakes',
+        onApproved: (rec) => { race.setRecipe(rec); },
+        // Keep the room's current recipe until the host gets a new one approved.
+        onCleared: () => {},
+        preview: false,
+      });
+    }
+    return el('div', { class: 'room-recipe-wrap' }, this.picker.root, current);
   }
 
   // ================================================================= actions

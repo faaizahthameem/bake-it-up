@@ -47,6 +47,7 @@ async function boot() {
   race.on('start', async () => {
     await runCountdown(root);
     game.resetRun();
+    game.setRecipe(race.recipe); // everyone bakes the host's pick
     race.beginRacing();
     void app.manager.go('grocery', {
       kicker: 'Bake-Off · Stage 1 of 4', title: 'Grocery Aisle Run', subtitle: 'Race your friends to the oven!',

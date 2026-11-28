@@ -1,5 +1,5 @@
 import type { IngredientId } from '../data/ingredients';
-import { RECIPES, type Recipe } from '../data/recipes';
+import { RECIPES, registerRecipeIngredients, type Recipe } from '../data/recipes';
 import { race } from '../net/RaceSession';
 
 export type ControlMode = 'hand' | 'mouse';
@@ -53,6 +53,12 @@ class GameStore {
   /** Fresh run from the grocery store, keeping settings like control mode and sound. */
   resetRun() {
     this.set({ pantry: [], bowl: [], batter: null, cake: null, results: {} });
+  }
+
+  /** Switch recipe (registering any custom ingredients it brings). */
+  setRecipe(r: Recipe) {
+    registerRecipeIngredients(r);
+    this.set({ recipe: r });
   }
 
   subscribe(l: Listener) { this.listeners.add(l); return () => this.listeners.delete(l); }

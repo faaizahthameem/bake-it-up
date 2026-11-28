@@ -13,12 +13,14 @@ import {
   type TopBowl, type TempoZones,
 } from '../../art/mixing';
 import { decorSprite, panSprite } from '../../art/sprites';
-import { blinkAmount, inkStroke, sparkle, type Mood } from '../../art/style';
+import { blinkAmount, inkStroke, shape, sparkle, type Mood } from '../../art/style';
 import { Guide } from '../../ui/Guide';
 import { Checklist } from '../../ui/Checklist';
 import { StageHud, fmtTime, starsFor } from '../../ui/StageHud';
 import { el } from '../../ui/dom';
 import { race } from '../../net/RaceSession';
+import { INGREDIENTS } from '../../data/ingredients';
+import { recipeLook, tinted } from '../../data/recipeLook';
 
 type Phase = 'intro' | 'play' | 'complete';
 type ToolId = 'whisk' | 'spatula';
@@ -61,7 +63,7 @@ interface Tool {
   x: number; y: number; rot: number; grabDX: number; grabDY: number;
   hover: number; squash: Spring; fx: number; fy: number; fr: number; p: number;
 }
-interface Blob { r: number; th: number; size: number; kind: 'butter' | 'sugar' | 'yolk' | 'flour'; seed: number }
+interface Blob { r: number; th: number; size: number; kind: 'butter' | 'sugar' | 'yolk' | 'flour' | 'extra'; seed: number; color?: string; chunky?: boolean }
 interface Splat { x: number; y: number; r: number; rot: number }
 
 const HEAD = { whisk: 78, spatula: 98 };
@@ -97,6 +99,12 @@ export class MixingScene implements Scene {
   private blobs: Blob[] = [];
   private splats: Splat[] = [];
   private trail: { u: number; v: number; t: number }[] = [];
+
+  /** Batter colours: raw → combined → pale & fluffy, tinted by the recipe's extras (cocoa → brown). */
+  private look = recipeLook(game.state.recipe);
+  private base0 = tinted(BASE0, this.look);
+  private base1 = tinted(BASE1, this.look);
+  private base2 = tinted(BASE2, this.look, 0.9);
 
   private cur = 0;
   private progress = STEPS.map(() => 0);
@@ -201,10 +209,10 @@ export class MixingScene implements Scene {
       { id: 'butter', amount: 175 }, { id: 'sugar', amount: 175 }, { id: 'eggs', amount: 3 }, { id: 'flour', amount: 175 },
     ] as const;
     let seed = 1;
-    const add = (kind: Blob['kind'], n: number, size: number) => {
+    const add = (kind: Blob['kind'], n: number, size: number, extra: Partial<Blob> = {}) => {
       for (let i = 0; i < n; i++) {
         seed++;
-        this.blobs.push({ kind, r: 0.15 + ((seed * 0.618) % 1) * 0.7, th: seed * 2.4, size: size * (0.7 + ((seed * 0.37) % 1) * 0.6), seed });
+        this.blobs.push({ kind, r: 0.15 + ((seed * 0.618) % 1) * 0.7, th: seed * 2.4, size: size * (0.7 + ((seed * 0.37) % 1) * 0.6), seed, ...extra });
       }
     };
     for (const b of bowl) {
@@ -212,6 +220,12 @@ export class MixingScene implements Scene {
       if (b.id === 'sugar') add('sugar', 10, 0.05);
       if (b.id === 'eggs') add('yolk', Math.max(1, b.amount), 0.1);
       if (b.id === 'flour') add('flour', 5, 0.16);
+      const c = INGREDIENTS[b.id]?.custom;
+      if (c) {
+        // Chips/berries stay visible as speckles; powders and liquids swirl in and vanish.
+        if (c.kind === 'chunks') add('extra', 14, 0.045, { color: c.color, chunky: true });
+        else add('extra', c.kind === 'powder' ? 5 : 3, c.kind === 'powder' ? 0.14 : 0.18, { color: c.color });
+      }
     }
   }
 
@@ -371,7 +385,7 @@ export class MixingScene implements Scene {
         const dist = b.R * (1.25 + Math.random() * 0.35);
         this.splats.push({ x: b.cx + Math.cos(a) * dist, y: b.cy + Math.sin(a) * dist * b.k + 20, r: (10 + Math.random() * 12) * this.s, rot: Math.random() * 6 });
       }
-      this.fx.burst(b.cx, b.cy, { n: 18, shape: 'dot', colors: [BASE1, BASE2], speed: 520, size: 10, gravity: 700 });
+      this.fx.burst(b.cx, b.cy, { n: 18, shape: 'dot', colors: [this.base1, this.base2], speed: 520, size: 10, gravity: 700 });
       this.guide.say('Splash! Batter on the counter. Keep it brisk but steady — stay in the green.', { title: 'Too fast!', tone: 'oops', mood: 'oops', ms: 6000 });
     } else {
       this.addOvermix(0.12);
@@ -520,7 +534,7 @@ export class MixingScene implements Scene {
     for (const sp of this.splats) {
       ctx.save(); ctx.translate(sp.x, sp.y); ctx.rotate(sp.rot);
       // a soft puddle plus a few droplets
-      ctx.fillStyle = BASE1;
+      ctx.fillStyle = this.base1;
       ctx.beginPath(); ctx.ellipse(0, 0, sp.r, sp.r * 0.72, 0, 0, Math.PI * 2); ctx.fill(); inkStroke(ctx, 2.2);
       for (const [dx, dy, r] of [[1.5, -0.3, 0.32], [-1.3, 0.5, 0.24], [0.4, 1.2, 0.18]]) {
         ctx.beginPath(); ctx.arc(dx * sp.r, dy * sp.r, r * sp.r, 0, Math.PI * 2); ctx.fill(); inkStroke(ctx, 2);
@@ -571,7 +585,7 @@ export class MixingScene implements Scene {
     const rise = p1 * (1 - this.overmix * 0.4);
     ctx.save();
     batterPath(ctx, b, rise);
-    const base = p0 < 1 ? mixHex(BASE0, BASE1, p0) : mixHex(BASE1, BASE2, p1);
+    const base = p0 < 1 ? mixHex(this.base0, this.base1, p0) : mixHex(this.base1, this.base2, p1);
     ctx.fillStyle = base; ctx.fill();
     ctx.clip();
     const Rb = b.R * (0.86 + rise * 0.06);
@@ -618,6 +632,20 @@ export class MixingScene implements Scene {
           if (a < 0.05) break;
           ctx.globalAlpha = a;
           sparkle(ctx, p.x, p.y, sz * 0.9, palette.white);
+          ctx.globalAlpha = 1;
+          break;
+        }
+        case 'extra': {
+          if (bl.chunky) {
+            const s = Math.max(4, sz);
+            shape(ctx, () => { ctx.beginPath(); ctx.ellipse(p.x, p.y, s, s * 0.8, bl.th, 0, Math.PI * 2); }, bl.color!, { line: 1.6 });
+            break;
+          }
+          const a = 1 - Math.min(1, p0 * 1.2);
+          if (a < 0.04) break;
+          ctx.globalAlpha = a;
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, sz * (1 + p0), sz * 0.7 * (1 + p0), bl.th, 0, Math.PI * 2);
+          ctx.fillStyle = bl.color!; ctx.fill();
           ctx.globalAlpha = 1;
           break;
         }

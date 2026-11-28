@@ -2,6 +2,7 @@ import { palette } from '../core/palette';
 import { rr } from '../core/canvas';
 import { shape, face, inkStroke, sparkle } from './style';
 import { drawStrawberry, drawCookie, drawDonut } from './props';
+import type { PanType } from '../data/recipes';
 
 /**
  * Decorating-stage art. Everything is drawn in "cake units": the cake's
@@ -113,11 +114,31 @@ export type Deco =
 
 export interface Frosting { color: string | null; style: 'full' | 'drip' }
 
-export interface CakeState { crust: string; frosting: Frosting; frostAnim: number; decos: Deco[] }
+export interface CakeState {
+  crust: string; frosting: Frosting; frostAnim: number; decos: Deco[];
+  /** Round layer cake (default), one big cupcake, or one big cookie. */
+  pan?: PanType;
+  /** Sponge colour (tinted by the recipe, e.g. chocolate). */
+  sponge?: string;
+  /** Visible mix-ins (chocolate chips, berries). */
+  speckles?: string[];
+}
+
+/** Cupcake geometry in cake units: liner from v=0 up to v=-H, dome above it. */
+const CUP = { botR: 74, domeR: 108, domeH: 46 };
+/** Big cookie in cake units: a thick disc whose top centre is at (0, -top). */
+const COOKIE = { rx: 126, ry: 64, top: 40, edge: 15 };
 
 /** Inside the decoratable cake surface? (cake units) */
-export function onCake(u: number, v: number) {
+export function onCake(u: number, v: number, pan: PanType = 'round') {
   const { R, H, ry } = CAKE;
+  if (pan === 'sheet') return (u / COOKIE.rx) ** 2 + ((v + COOKIE.top) / COOKIE.ry) ** 2 <= 1
+    || (Math.abs(u) <= COOKIE.rx && v >= -COOKIE.top && v <= -COOKIE.top + COOKIE.edge + 6);
+  if (pan === 'muffin') {
+    if (v <= -H + 6) return (u / CUP.domeR) ** 2 + ((v + H) / CUP.domeH) ** 2 <= 1;
+    const k = (v + H) / H; // 0 at the rim → 1 at the base
+    return v <= 4 && Math.abs(u) <= R + (CUP.botR - R) * k;
+  }
   if ((u / R) ** 2 + ((v + H) / ry) ** 2 <= 1) return true;
   if (Math.abs(u) <= R && v >= -H && v <= 0) return true;
   return v > 0 && (u / R) ** 2 + (v / ry) ** 2 <= 1;
@@ -151,13 +172,15 @@ export function drawStand(ctx: CanvasRenderingContext2D) {
 }
 
 export function drawCake(ctx: CanvasRenderingContext2D, s: CakeState, t: number) {
+  if (s.pan === 'muffin') { drawBigCupcake(ctx, s, t); return; }
+  if (s.pan === 'sheet') { drawBigCookie(ctx, s, t); return; }
   const { R, H, ry } = CAKE;
   const f = s.frosting;
   const coatSide = f.color && f.style === 'full';
   const wipe = s.frostAnim; // 0..1 sweeps the new coat down the cake
 
   // --- side ---
-  shape(ctx, () => sidePath(ctx), SPONGE, { shadeX: 55, shade: 'rgba(201,139,76,0.16)', hi: [-92, -66, 8, 56] });
+  shape(ctx, () => sidePath(ctx), s.sponge ?? SPONGE, { shadeX: 55, shade: 'rgba(201,139,76,0.16)', hi: [-92, -66, 8, 56] });
   if (!coatSide) {
     // Victoria-sponge filling: cream + jam between the two layers
     ctx.save(); sidePath(ctx); ctx.clip();
@@ -185,6 +208,7 @@ export function drawCake(ctx: CanvasRenderingContext2D, s: CakeState, t: number)
     ctx.save(); topPath(ctx); ctx.clip();
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
     for (let i = 0; i < 26; i++) { ctx.beginPath(); ctx.arc(Math.sin(i * 7.1) * 80, -H + Math.cos(i * 3.3) * 22, 1.6, 0, Math.PI * 2); ctx.fill(); }
+    speckle(ctx, s.speckles, 0, -H, 82, 22);
     ctx.restore();
   }
   topPath(ctx); inkStroke(ctx, 3);
@@ -215,7 +239,10 @@ export function drawCake(ctx: CanvasRenderingContext2D, s: CakeState, t: number)
     ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fill();
   }
 
-  // --- decorations ---
+  drawDecos(ctx, s, t);
+}
+
+function drawDecos(ctx: CanvasRenderingContext2D, s: CakeState, t: number) {
   const tops: Extract<Deco, { kind: 'topping' }>[] = [];
   for (const d of s.decos) {
     if (d.kind === 'pipe') drawPipe(ctx, d);
@@ -224,6 +251,124 @@ export function drawCake(ctx: CanvasRenderingContext2D, s: CakeState, t: number)
   }
   tops.sort((a, b) => a.v - b.v);
   for (const d of tops) drawToppingAt(ctx, d.id, d.u, d.v, d.rot, d.scale * popIn(t - d.born), t);
+}
+
+/** Chips/berries dotted over an area centred at (x, y). */
+function speckle(ctx: CanvasRenderingContext2D, colors: string[] | undefined, x: number, y: number, w: number, h: number) {
+  if (!colors?.length) return;
+  for (let i = 0; i < 16; i++) {
+    const a = i * 2.39, r = 0.2 + ((i * 0.41) % 0.75);
+    ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * w * r, y + Math.sin(a) * h * r, 4.2, 3.2, a, 0, Math.PI * 2);
+    ctx.fillStyle = colors[i % colors.length]; ctx.fill(); inkStroke(ctx, 1.4);
+  }
+}
+
+/** One big cookie — iced all over or drizzled, then decorated like the cake. */
+function drawBigCookie(ctx: CanvasRenderingContext2D, s: CakeState, t: number) {
+  const { rx, ry, top, edge } = COOKIE;
+  const y = -top;
+  const f = s.frosting;
+  // a slightly wobbly round edge so it reads as a homemade cookie
+  const blob = (cy: number, k = 1) => {
+    ctx.beginPath();
+    for (let i = 0; i <= 28; i++) {
+      const a = (i / 28) * Math.PI * 2;
+      const w = 1 + Math.sin(a * 6) * 0.012 + Math.cos(a * 4 + 0.5) * 0.01;
+      const px = Math.cos(a) * rx * w * k, py = cy + Math.sin(a) * ry * w * k;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  };
+  shape(ctx, () => blob(y + edge), blend(s.crust, '#5A3A2E', 0.25), { line: 3 }); // underside / edge
+  shape(ctx, () => blob(y), s.crust, { shadeX: 60, hi: [-90, y - 34, 40, 6] });
+  ctx.save(); blob(y); ctx.clip();
+  ctx.strokeStyle = 'rgba(90,58,46,0.2)'; ctx.lineWidth = 2.2; // baked cracks
+  for (const [x0, y0, x1, y1] of [[-70, -8, -20, 6], [10, -22, 60, -6], [-30, 18, 30, 26]]) {
+    ctx.beginPath(); ctx.moveTo(x0, y + y0); ctx.quadraticCurveTo((x0 + x1) / 2, y + y0 - 8, x1, y + y1); ctx.stroke();
+  }
+  if (!f.color || f.style === 'drip') speckle(ctx, s.speckles, 0, y, 100, 40);
+  ctx.restore();
+  blob(y); inkStroke(ctx, 3);
+
+  if (f.color) {
+    if (f.style === 'full') {
+      // smooth royal icing flooded inside the rim
+      shape(ctx, () => blob(y - 2, 0.86 * Math.max(0.05, s.frostAnim)), f.color, { hi: [-70, y - 30, 46, 6], line: 2.6 });
+    } else {
+      // zig-zag drizzle across the cookie
+      ctx.save(); blob(y); ctx.clip();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const path = () => {
+        ctx.beginPath();
+        const n = 9, k = s.frostAnim;
+        for (let i = 0; i <= n * k; i++) ctx.lineTo(-rx + (i / n) * rx * 2, y + (i % 2 ? -ry * 0.75 : ry * 0.75));
+      };
+      path(); ctx.strokeStyle = palette.ink; ctx.lineWidth = 12; ctx.stroke();
+      path(); ctx.strokeStyle = f.color; ctx.lineWidth = 8; ctx.stroke();
+      ctx.restore();
+    }
+  }
+  drawDecos(ctx, s, t);
+}
+
+/** Simple colour mix for #rrggbb / rgb() strings. */
+function blend(a: string, b: string, k: number) {
+  const p = (c: string) => c.startsWith('#') ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : (c.match(/\d+/g) ?? ['0', '0', '0']).slice(0, 3).map(Number);
+  const pa = p(a), pb = p(b);
+  return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * k)).join(',')})`;
+}
+
+/** One big cupcake in a pleated paper liner — same decorating rules as the cake. */
+function drawBigCupcake(ctx: CanvasRenderingContext2D, s: CakeState, t: number) {
+  const { R, H } = CAKE;
+  const { botR, domeR, domeH } = CUP;
+  const f = s.frosting;
+  const wipe = s.frostAnim;
+  const rim = -H;
+  // liner
+  const liner = () => { ctx.beginPath(); ctx.moveTo(-R, rim); ctx.lineTo(R, rim); ctx.lineTo(botR, 0); ctx.quadraticCurveTo(0, 10, -botR, 0); ctx.closePath(); };
+  shape(ctx, liner, palette.pinkLight, { shadeX: 50, hi: [-R + 10, rim + 6, 8, H - 14] });
+  ctx.save(); liner(); ctx.clip();
+  ctx.strokeStyle = 'rgba(214, 92, 130, 0.45)'; ctx.lineWidth = 3;
+  for (let k = -7; k <= 7; k++) { ctx.beginPath(); ctx.moveTo((k / 7) * R, rim); ctx.lineTo((k / 7) * botR, 6); ctx.stroke(); }
+  ctx.restore();
+  liner(); inkStroke(ctx, 3);
+
+  // dome (sponge peeking over the liner)
+  const dome = () => { ctx.beginPath(); ctx.ellipse(0, rim, domeR, domeH, 0, Math.PI, 0); ctx.quadraticCurveTo(0, rim + 14, -domeR, rim); ctx.closePath(); };
+  shape(ctx, dome, s.crust, { shadeX: 60, hi: [-70, rim - 34, 36, 6] });
+  if (!f.color) { ctx.save(); dome(); ctx.clip(); speckle(ctx, s.speckles, 0, rim - 18, 86, 24); ctx.restore(); }
+  dome(); inkStroke(ctx, 3);
+
+  if (f.color) {
+    const light = lighten(f.color, 0.2);
+    if (f.style === 'full') {
+      // classic piped swirl, built up in tiers as the frosting goes on
+      const tiers = [[96, 26, 0], [74, 22, -26], [50, 18, -48], [24, 14, -64]] as const;
+      tiers.forEach(([rx, ry, dy], i) => {
+        const grow = Math.max(0, Math.min(1, wipe * tiers.length - i));
+        if (grow <= 0) return;
+        shape(ctx, () => { ctx.beginPath(); ctx.ellipse(0, rim - 10 + dy, rx * grow, ry * grow, 0, 0, Math.PI * 2); }, i % 2 ? light : f.color!, { shadeX: rx * 0.45, line: 2.8 });
+      });
+      ctx.beginPath(); ctx.ellipse(-28, rim - 40, 18, 4, -0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fill();
+    } else {
+      // glossy coat over the dome with drips over the liner
+      ctx.beginPath();
+      ctx.ellipse(0, rim, domeR + 2, domeH + 4, 0, Math.PI, 0);
+      const n = 9;
+      for (let i = 0; i <= n; i++) {
+        const x = domeR - (i / n) * domeR * 2;
+        const len = (10 + ((i * 37) % 5) * 7) * wipe;
+        ctx.quadraticCurveTo(x + domeR / n, rim + len * 1.8, x, rim + 2);
+      }
+      ctx.closePath();
+      ctx.fillStyle = f.color; ctx.fill(); inkStroke(ctx, 2.8);
+      ctx.beginPath(); ctx.ellipse(-34, rim - 28, 24, 5, -0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fill();
+    }
+  }
+  drawDecos(ctx, s, t);
 }
 
 function popIn(age: number) {
