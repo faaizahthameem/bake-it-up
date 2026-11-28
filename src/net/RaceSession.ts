@@ -81,6 +81,7 @@ class RaceSession {
   private lastSent = 0;
   private sendTimer = 0;
   private statusLabel = '';
+  private stageName = '';
 
   get active() { return this.phase !== 'idle'; }
   get racing() { return this.phase === 'racing'; }
@@ -239,11 +240,13 @@ class RaceSession {
 
   // ================================================================= progress (called by game code)
   onScene(key: string) {
-    this.scene = key;
+    // Pastries are laminated instead of mixed — same race slot, different name.
+    this.stageName = key === 'laminate' ? 'Laminate' : STAGE_LABEL[key as RaceStage] ?? '';
+    this.scene = key === 'laminate' ? 'mixing' : key;
     this.statusLabel = '';
-    const idx = RACE_STAGES.indexOf(key as RaceStage);
+    const idx = RACE_STAGES.indexOf(this.scene as RaceStage);
     if (!this.racing || idx < 0) return;
-    this.report({ stage: idx, frac: 0, status: `${STAGE_LABEL[key as RaceStage]} · starting` }, true);
+    this.report({ stage: idx, frac: 0, status: `${this.stageName} · starting` }, true);
   }
 
   /** Checklist label of the step the player is working on. */
@@ -256,7 +259,7 @@ class RaceSession {
   reportFrac(frac: number, fallback = '') {
     const idx = RACE_STAGES.indexOf(this.scene as RaceStage);
     if (!this.racing || idx < 0 || !this.me) return;
-    const label = STAGE_LABEL[this.scene as RaceStage];
+    const label = this.stageName || STAGE_LABEL[this.scene as RaceStage];
     const detail = this.statusLabel || fallback;
     this.report({ stage: idx, frac: Math.max(0, Math.min(1, frac)), status: detail ? `${label} · ${detail}` : label });
   }

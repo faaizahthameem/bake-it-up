@@ -6,7 +6,8 @@ import { avatar } from '../ui/RaceUi';
 import { race, randomName, PLAYER_COLORS, CODE_ALPHABET, MAX_PLAYERS } from '../net/RaceSession';
 import { TransportError } from '../net/PeerTransport';
 import { geminiEnabled } from '../core/gemini';
-import { RecipePicker, recipeChips } from '../ui/RecipePicker';
+import { RecipePicker } from '../ui/RecipePicker';
+import { recipeBookButton } from '../ui/RecipeBook';
 
 type View = 'home' | 'join' | 'room';
 
@@ -174,7 +175,7 @@ export class LobbyScene implements Scene {
       el('div', { class: 'room-recipe-head' },
         el('small', {}, race.isHost ? 'Everyone will bake' : 'Your host picked'),
         el('b', {}, r.name)),
-      el('div', { class: 'recipe-preview' }, ...recipeChips(r)));
+      el('div', { class: 'recipe-preview' }, recipeBookButton(() => race.recipe)));
     if (!race.isHost || !geminiEnabled()) return current;
     if (!this.picker) {
       this.picker = new RecipePicker({

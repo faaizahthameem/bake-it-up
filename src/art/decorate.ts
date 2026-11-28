@@ -2,7 +2,8 @@ import { palette } from '../core/palette';
 import { rr } from '../core/canvas';
 import { shape, face, inkStroke, sparkle } from './style';
 import { drawStrawberry, drawCookie, drawDonut } from './props';
-import type { PanType } from '../data/recipes';
+import { isPastryPan, type PanType, type PastryShape } from '../data/recipes';
+import { drawPastry } from './pastry';
 
 /**
  * Decorating-stage art. Everything is drawn in "cake units": the cake's
@@ -129,9 +130,20 @@ const CUP = { botR: 74, domeR: 108, domeH: 46 };
 /** Big cookie in cake units: a thick disc whose top centre is at (0, -top). */
 const COOKIE = { rx: 126, ry: 64, top: 40, edge: 15 };
 
+/** Big loaf in cake units: a long block from v=0 up to v=-H, with a domed top. */
+const LOAF = { w: 118, h: 82, dome: 40 };
+/** Big pastry: centred at (0, -PASTRY.y), roughly PASTRY.rx × PASTRY.ry. */
+const PASTRY = { y: 40, rx: 138, ry: 70, scale: 2.3 };
+
 /** Inside the decoratable cake surface? (cake units) */
 export function onCake(u: number, v: number, pan: PanType = 'round') {
   const { R, H, ry } = CAKE;
+  if (pan === 'loaf') {
+    if (Math.abs(u) > LOAF.w) return false;
+    if (v <= 0 && v >= -LOAF.h) return true;
+    return v < -LOAF.h && (u / LOAF.w) ** 2 + ((v + LOAF.h) / LOAF.dome) ** 2 <= 1;
+  }
+  if (isPastryPan(pan)) return (u / PASTRY.rx) ** 2 + ((v + PASTRY.y) / PASTRY.ry) ** 2 <= 1;
   if (pan === 'sheet') return (u / COOKIE.rx) ** 2 + ((v + COOKIE.top) / COOKIE.ry) ** 2 <= 1
     || (Math.abs(u) <= COOKIE.rx && v >= -COOKIE.top && v <= -COOKIE.top + COOKIE.edge + 6);
   if (pan === 'muffin') {
@@ -174,6 +186,8 @@ export function drawStand(ctx: CanvasRenderingContext2D) {
 export function drawCake(ctx: CanvasRenderingContext2D, s: CakeState, t: number) {
   if (s.pan === 'muffin') { drawBigCupcake(ctx, s, t); return; }
   if (s.pan === 'sheet') { drawBigCookie(ctx, s, t); return; }
+  if (s.pan === 'loaf') { drawBigLoaf(ctx, s, t); return; }
+  if (isPastryPan(s.pan)) { drawBigPastry(ctx, s.pan, s, t); return; }
   const { R, H, ry } = CAKE;
   const f = s.frosting;
   const coatSide = f.color && f.style === 'full';
@@ -310,6 +324,93 @@ function drawBigCookie(ctx: CanvasRenderingContext2D, s: CakeState, t: number) {
   }
   drawDecos(ctx, s, t);
 }
+
+/** A loaf cake on a board: plain with a split top, thick icing, or lemon-drizzle style. */
+function drawBigLoaf(ctx: CanvasRenderingContext2D, s: CakeState, t: number) {
+  const { w, h, dome } = LOAF;
+  const f = s.frosting;
+  // wooden board
+  shape(ctx, () => rr(ctx, -w - 26, -4, (w + 26) * 2, 18, 9), '#E9B97A', { shadeX: 80, line: 3 });
+  // front face (sponge with a darker baked edge)
+  const front = () => rr(ctx, -w, -h, w * 2, h, 14);
+  shape(ctx, front, s.sponge ?? SPONGE, { shadeX: 70, shade: 'rgba(201,139,76,0.16)', hi: [-w + 10, -h + 10, 8, h - 22] });
+  ctx.save(); front(); ctx.clip();
+  ctx.strokeStyle = blend(s.crust, '#5A3A2E', 0.15); ctx.lineWidth = 7; front(); ctx.stroke();
+  speckle(ctx, s.speckles, 0, -h / 2, w * 0.8, h * 0.3);
+  ctx.restore();
+  front(); inkStroke(ctx, 3);
+  // domed crust on top
+  const top = () => { ctx.beginPath(); ctx.moveTo(-w, -h + 4); ctx.bezierCurveTo(-w - 4, -h - dome * 1.25, w + 4, -h - dome * 1.25, w, -h + 4); ctx.closePath(); };
+  shape(ctx, top, s.crust, { shadeX: 60, hi: [-w + 30, -h - dome * 0.8, 70, 5] });
+  if (!f.color) { // the baked split: a jagged pale crack along the top
+    const y0 = -h - dome * 0.62, n = 9, x0 = -w * 0.55, x1 = w * 0.55;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) ctx.lineTo(lerpN(x0, x1, i / n), y0 - (i % 2 ? 6 : 2) * Math.sin((i / n) * Math.PI));
+    for (let i = n; i >= 0; i--) ctx.lineTo(lerpN(x0, x1, i / n), y0 + (i % 2 ? 3 : 7) * Math.sin((i / n) * Math.PI));
+    ctx.closePath();
+    ctx.fillStyle = blend(s.crust, '#FFF4DC', 0.5); ctx.fill(); inkStroke(ctx, 2);
+  }
+  if (f.color) {
+    if (f.style === 'full') {
+      // thick icing poured over the top, dripping down the front
+      ctx.beginPath();
+      ctx.moveTo(-w - 2, -h + 2);
+      ctx.bezierCurveTo(-w - 6, -h - dome * 1.3, w + 6, -h - dome * 1.3, w + 2, -h + 2);
+      const n = 8;
+      for (let i = 0; i <= n; i++) {
+        const x = w - (i / n) * w * 2;
+        const len = (10 + ((i * 37) % 5) * 8) * s.frostAnim;
+        ctx.quadraticCurveTo(x + w / n, -h + len * 1.8, x, -h + 4);
+      }
+      ctx.closePath();
+      ctx.fillStyle = f.color; ctx.fill(); inkStroke(ctx, 2.8);
+      ctx.beginPath(); ctx.ellipse(-w * 0.35, -h - dome * 0.7, 30, 5, -0.05, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fill();
+    } else {
+      // lemon-drizzle style: thin glaze lines across the top and down the sides
+      ctx.save(); ctx.beginPath(); ctx.rect(-w - 4, -h - dome * 1.4, w * 2 + 8, h * 0.6 + dome * 1.4); ctx.clip();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const path = () => {
+        ctx.beginPath();
+        const n = 11, k = s.frostAnim;
+        for (let i = 0; i <= n * k; i++) ctx.lineTo(-w + (i / n) * w * 2, i % 2 ? -h - dome * 0.9 : -h + 14);
+      };
+      path(); ctx.strokeStyle = palette.ink; ctx.lineWidth = 10; ctx.stroke();
+      path(); ctx.strokeStyle = f.color; ctx.lineWidth = 6; ctx.stroke();
+      ctx.restore();
+    }
+  }
+  drawDecos(ctx, s, t);
+}
+
+/** One big pastry on a plate: plain, shiny sugar glaze (full) or icing drizzle (drip). */
+function drawBigPastry(ctx: CanvasRenderingContext2D, kind: PastryShape, s: CakeState, t: number) {
+  const f = s.frosting;
+  // soft shadow where it sits on the stand
+  ctx.fillStyle = 'rgba(90,58,46,0.14)';
+  ctx.beginPath(); ctx.ellipse(0, -2, PASTRY.rx * 0.8, 14, 0, 0, Math.PI * 2); ctx.fill();
+  const glazed = !!f.color && f.style === 'full';
+  ctx.save(); ctx.translate(0, -PASTRY.y); ctx.scale(PASTRY.scale, PASTRY.scale);
+  // a sugar glaze tints the pastry itself and makes it shine
+  const color = glazed ? blend(s.crust, f.color!, 0.4 * s.frostAnim) : s.crust;
+  drawPastry(ctx, kind, { color, rise: 1, gloss: glazed ? 1 : 0.35, face: true, mood: 'happy', filling: kind === 'danish' ? palette.coral : undefined });
+  ctx.restore();
+  if (f.color && !glazed) {
+    ctx.save(); ctx.beginPath(); ctx.ellipse(0, -PASTRY.y, PASTRY.rx * 0.9, PASTRY.ry * 0.8, 0, 0, Math.PI * 2); ctx.clip();
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    const path = () => {
+      ctx.beginPath();
+      const n = 10, k = s.frostAnim;
+      for (let i = 0; i <= n * k; i++) ctx.lineTo(-PASTRY.rx + (i / n) * PASTRY.rx * 2, -PASTRY.y + (i % 2 ? -PASTRY.ry * 0.6 : PASTRY.ry * 0.55));
+    };
+    path(); ctx.strokeStyle = palette.ink; ctx.lineWidth = 10; ctx.stroke();
+    path(); ctx.strokeStyle = f.color; ctx.lineWidth = 6; ctx.stroke();
+    ctx.restore();
+  }
+  drawDecos(ctx, s, t);
+}
+
+const lerpN = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Simple colour mix for #rrggbb / rgb() strings. */
 function blend(a: string, b: string, k: number) {

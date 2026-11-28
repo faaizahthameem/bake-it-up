@@ -6,7 +6,8 @@ import { drawMascot, drawCupcake, drawStrawberry, drawCookie, drawDonut, drawWhi
 import { drawSpatula, drawBatterIcon } from './mixing';
 import { drawOven, drawTin } from './oven';
 import { drawCake } from './decorate';
-import type { PanType } from '../data/recipes';
+import { isPastryPan, type PanType } from '../data/recipes';
+import { drawPastry, drawPastryTray, pastryColor } from './pastry';
 import type { Mood } from './style';
 
 /**
@@ -59,15 +60,39 @@ const DECOR: Record<DecorId, { w: number; h: number; draw: (ctx: CanvasRendering
   muffinTinBaked: { w: 104, h: 74, draw: (ctx) => { ctx.scale(0.55, 0.55); drawTin(ctx, { rise: 1, bake: 1, sunk: false, mood: 'cheer', blink: 0, pan: 'muffin' }); } },
 };
 
-/** The pan icon for a recipe: muffin tray, baking sheet or round tin. */
+/** The pan icon for a recipe: muffin tray, baking sheet, loaf tin, pastry tray or round tin. */
 export function panSprite(pan: PanType | undefined, baked: boolean): string {
+  if (isPastryPan(pan)) {
+    return sprite(`pan:${pan}:${baked}`, 116, 64, (ctx) => {
+      ctx.translate(58, 56); ctx.scale(0.55, 0.55);
+      drawPastryTray(ctx, pan, { bake: baked ? 1 : 0, rise: baked ? 1 : 0.3, mood: baked ? 'cheer' : 'happy', blink: 0, gloss: baked ? 0.8 : 0 });
+    });
+  }
+  if (pan === 'loaf') {
+    return sprite(`pan:loaf:${baked}`, 104, 70, (ctx) => {
+      ctx.translate(52, 64); ctx.scale(0.55, 0.55);
+      drawTin(ctx, { rise: baked ? 1 : 0.1, bake: baked ? 1 : 0, sunk: false, mood: baked ? 'cheer' : 'happy', blink: 0, pan: 'loaf' });
+    });
+  }
   if (pan === 'muffin') return decorSprite(baked ? 'muffinTinBaked' : 'muffinTin');
   if (pan === 'sheet') return decorSprite(baked ? 'sheetPanBaked' : 'sheetPan');
   return decorSprite(baked ? 'tinBaked' : 'tin');
 }
 
-/** The finished dessert for a recipe: cupcake, cookie or cake. */
+/** The finished dessert for a recipe: cupcake, cookie, loaf, pastry or cake. */
 export function dessertSprite(pan: PanType | undefined): string {
+  if (isPastryPan(pan)) {
+    return sprite(`dessert:${pan}`, 100, 70, (ctx) => {
+      ctx.translate(50, 38); ctx.scale(0.72, 0.72);
+      drawPastry(ctx, pan, { color: pastryColor(1), rise: 1, gloss: 0.8, face: true, mood: 'cheer' });
+    });
+  }
+  if (pan === 'loaf') {
+    return sprite('dessert:loaf', 100, 80, (ctx) => {
+      ctx.translate(50, 70); ctx.scale(0.32, 0.32);
+      drawCake(ctx, { crust: '#F0BC5E', frosting: { color: '#FFF6E6', style: 'full' }, frostAnim: 1, decos: [], pan: 'loaf' }, 0);
+    });
+  }
   return decorSprite(pan === 'muffin' ? 'cupcake' : pan === 'sheet' ? 'cookie' : 'cake');
 }
 

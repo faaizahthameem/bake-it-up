@@ -16,6 +16,8 @@ import { OvenScene } from './scenes/oven/OvenScene';
 import { DecorateScene } from './scenes/decorate/DecorateScene';
 import { LobbyScene } from './scenes/LobbyScene';
 import { PodiumScene } from './scenes/PodiumScene';
+import { LaminateScene } from './scenes/laminate/LaminateScene';
+import { RECIPES, registerRecipeIngredients, type Recipe } from './data/recipes';
 import { race } from './net/RaceSession';
 import { RivalPanel, runCountdown } from './ui/RaceUi';
 import { ingredientSprite } from './art/sprites';
@@ -37,6 +39,7 @@ async function boot() {
     decorate: () => new DecorateScene(app),
     lobby: () => new LobbyScene(app),
     podium: () => new PodiumScene(app),
+    laminate: () => new LaminateScene(app),
   });
   app.manager.onChange = (key) => race.onScene(key);
   app.cam = new WebcamPreview(input, root);
@@ -90,9 +93,12 @@ async function boot() {
   // Dev shortcuts: ?scene=grocery jumps straight into the stage.
   const params = new URLSearchParams(location.search);
   const wanted = params.get('scene') ?? '';
+  // Dev/testing: ?recipe=croissants (or lemonLoaf, chocChipCookies) bakes a built-in recipe without Gemini.
+  const preset = params.get('recipe') as keyof typeof RECIPES | null;
+  if (preset && RECIPES[preset]) { const r = RECIPES[preset] as Recipe; registerRecipeIngredients(r); game.setRecipe(r); }
   const room = params.get('room');
   if (room) race.pendingJoin = room;
-  const startScene = room ? 'lobby' : ['grocery', 'prep', 'mixing', 'oven', 'decorate', 'lobby'].includes(wanted) ? wanted : 'landing';
+  const startScene = room ? 'lobby' : ['grocery', 'prep', 'mixing', 'laminate', 'oven', 'decorate', 'lobby'].includes(wanted) ? wanted : 'landing';
   await app.manager.go(startScene);
 
   let last = performance.now();

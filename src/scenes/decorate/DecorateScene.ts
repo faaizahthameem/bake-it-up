@@ -18,6 +18,8 @@ import { Guide } from '../../ui/Guide';
 import { StageHud } from '../../ui/StageHud';
 import { el } from '../../ui/dom';
 import { race } from '../../net/RaceSession';
+import { isPastryPan } from '../../data/recipes';
+import { pastryColor } from '../../art/pastry';
 
 type Tool = 'frost' | 'pipe' | 'sprinkle' | 'topping' | 'eraser';
 type Phase = 'intro' | 'edit' | 'photo';
@@ -88,7 +90,8 @@ export class DecorateScene implements Scene {
     const bake = d === 'Burnt' ? 1.38 : d === 'A little dry' ? 1.15 : 1;
     const recipe = game.state.recipe;
     const look = recipeLook(recipe);
-    const crust = look.tint ? blend(crustColor(bake), look.tint, look.strength * 0.85) : crustColor(bake);
+    const crust = isPastryPan(recipe.pan) ? pastryColor(bake)
+      : look.tint ? blend(crustColor(bake), look.tint, look.strength * 0.85) : crustColor(bake);
     this.cake = {
       crust, frosting: { color: null, style: 'full' }, frostAnim: 1, decos: [],
       pan: recipe.pan ?? 'round', sponge: tinted('#F7DDA8', look), speckles: look.speckles,

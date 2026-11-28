@@ -1,5 +1,6 @@
 import type { App } from '../../app';
 import type { Scene } from '../../core/SceneManager';
+import { mixStageFor, bakeFamily } from '../../data/recipes';
 import { game } from '../../core/GameState';
 import { sfx } from '../../core/audio';
 import { createFitCanvas, rr, type FitCanvas } from '../../core/canvas';
@@ -8,7 +9,7 @@ import { palette } from '../../core/palette';
 import { clamp, damp, ease, lerp, Spring } from '../../core/math';
 import { Picker, beginCarry, followCursor, type Candidate } from '../../core/interaction';
 import { drawIngredient, ingredientArt } from '../../art/ingredients';
-import { ingredientSprite, decorSprite } from '../../art/sprites';
+import { ingredientSprite, decorSprite, panSprite, dessertSprite } from '../../art/sprites';
 import { blinkAmount, inkStroke, type Mood } from '../../art/style';
 import {
   BOWL, SCALE_H, drawBowlBack, drawBowlContents, drawBowlFront, drawCarton, drawCheckBadge, drawCounter,
@@ -182,8 +183,16 @@ export class PrepScene implements Scene {
 
   private next() {
     sfx.click();
+    const r = game.state.recipe;
+    if (mixStageFor(r) === 'laminate') {
+      void this.app.manager.go('laminate', {
+        kicker: 'Stage 3 of 4', title: 'Laminate & Shape', subtitle: 'Roll, fold and shape the pastry',
+        icons: [panSprite(r.pan, false), dessertSprite(r.pan)],
+      });
+      return;
+    }
     void this.app.manager.go('mixing', {
-      kicker: 'Stage 3 of 4', title: 'Circular Mixing', subtitle: 'Stir it into a silky batter',
+      kicker: 'Stage 3 of 4', title: 'Circular Mixing', subtitle: bakeFamily(r) === 'cookie' ? 'Mix it, then scoop the cookies' : 'Stir it into a silky batter',
       icons: [decorSprite('whisk'), decorSprite('batter'), decorSprite('spatula')],
     });
   }
@@ -357,7 +366,8 @@ export class PrepScene implements Scene {
     }
     this.pourT += dt;
     // Small amounts (a splash of vanilla) pour slower so they can be measured.
-    const rate = (30 + 64 * Math.min(1, this.pourT / 1.3)) * clamp(st.amount / 175, 0.15, 1);
+    // Tiny amounts (5 g of salt, 7 g of yeast) pour slowly enough to hit the target.
+    const rate = (30 + 64 * Math.min(1, this.pourT / 1.3)) * clamp(st.amount / 175, 0.035, 1);
     const before = this.amounts[t.id] ?? 0;
     const g = Math.min(before + rate * dt, st.amount * 2.2);
     this.amounts[t.id] = g;

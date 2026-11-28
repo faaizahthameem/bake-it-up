@@ -21,7 +21,8 @@ function mix(a: string, b: string, t: number) {
   return `rgb(${pa.map((v, i) => Math.round(lerp(v, pb[i], clamp(t)))).join(',')})`;
 }
 
-import type { PanType } from '../data/recipes';
+import { isPastryPan, type PanType } from '../data/recipes';
+import { drawPastryTray } from './pastry';
 export type { PanType };
 export interface CakeLook {
   rise: number; bake: number; sunk: boolean; mood: Mood; blink: number; pan?: PanType;
@@ -121,10 +122,42 @@ function drawSheetPan(ctx: CanvasRenderingContext2D, c: CakeLook) {
   });
 }
 
-/** Round cake tin, muffin tray or baking sheet with the bake in it. Origin = bottom-centre, ~160 wide. */
+/** Deep loaf tin; the loaf domes and splits along the top as it bakes (~170 wide). */
+function drawLoafTin(ctx: CanvasRenderingContext2D, c: CakeLook) {
+  const top = -58;
+  const col = cakeColor(c);
+  const domeH = 8 + c.rise * 30 * (c.sunk ? 0.45 : 1);
+  const loaf = () => {
+    ctx.beginPath();
+    ctx.moveTo(-74, top + 6);
+    ctx.bezierCurveTo(-76, top - domeH * 0.9, -40, top - domeH * 1.15, 0, top - domeH * 1.15);
+    ctx.bezierCurveTo(40, top - domeH * 1.15, 76, top - domeH * 0.9, 74, top + 6);
+    ctx.closePath();
+  };
+  shape(ctx, loaf, col, { shadeX: 30, line: 3 });
+  if (c.bake > 0.55 && !c.sunk) {
+    // the classic split down the middle of a loaf cake
+    const k = clamp((c.bake - 0.55) / 0.45);
+    ctx.beginPath(); ctx.ellipse(0, top - domeH * 1.02, 46 * k, 5 * k, 0, 0, Math.PI * 2);
+    ctx.fillStyle = blend(col, '#FFF4DC', 0.45); ctx.fill(); inkStroke(ctx, 2);
+  } else if (c.bake < 0.6) {
+    ctx.beginPath(); ctx.ellipse(-30, top - domeH * 0.8, 16, 4, -0.15, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+  }
+  drawSpeckles(ctx, c.speckles, 0, top - domeH * 0.8, 52, 10);
+  face(ctx, 0, top - domeH * 0.45, 0.7, c.mood, c.blink);
+  shape(ctx, () => { ctx.beginPath(); ctx.moveTo(-82, top); ctx.lineTo(82, top); ctx.lineTo(74, -2); ctx.quadraticCurveTo(74, 0, 70, 0); ctx.lineTo(-70, 0); ctx.quadraticCurveTo(-74, 0, -74, -2); ctx.closePath(); },
+    palette.purple, { shadeX: 40, hi: [-68, top + 8, 6, 40] });
+  ctx.beginPath(); ctx.moveTo(-86, top); ctx.lineTo(86, top); inkStroke(ctx, 8, palette.ink);
+  ctx.beginPath(); ctx.moveTo(-86, top); ctx.lineTo(86, top); inkStroke(ctx, 4, palette.purpleDeep);
+}
+
+/** Round cake tin, loaf tin, muffin tray, baking sheet or pastry tray with the bake in it. Origin = bottom-centre, ~160 wide. */
 export function drawTin(ctx: CanvasRenderingContext2D, c: CakeLook) {
   if (c.pan === 'muffin') { drawMuffinTin(ctx, c); return; }
   if (c.pan === 'sheet') { drawSheetPan(ctx, c); return; }
+  if (c.pan === 'loaf') { drawLoafTin(ctx, c); return; }
+  if (isPastryPan(c.pan)) { drawPastryTray(ctx, c.pan, { bake: c.bake, rise: c.rise, mood: c.mood, blink: c.blink, gloss: 0.7 }); return; }
   const top = -46;
   const domeH = 14 + c.rise * 40;
   const col = cakeColor(c);

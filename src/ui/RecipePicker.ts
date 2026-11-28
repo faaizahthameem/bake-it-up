@@ -1,10 +1,8 @@
 import { sfx } from '../core/audio';
 import { checkRecipe } from '../core/gemini';
 import type { Recipe } from '../data/recipes';
-import { ingredientSprite, panSprite } from '../art/sprites';
-import { INGREDIENTS } from '../data/ingredients';
-import { panName } from '../data/recipeLook';
 import { el } from './dom';
+import { recipeBookButton } from './RecipeBook';
 
 /**
  * "What do you want to bake?" box. Gemini checks the typed recipe; an approved
@@ -24,7 +22,7 @@ export class RecipePicker {
     onApproved: (r: Recipe) => void;
     /** Called when the approved recipe is withdrawn (rejected or edited). */
     onCleared: () => void;
-    /** Show ingredient chips under the box once approved (default true). */
+    /** Show a "Recipe book" button under the box once approved (default true). */
     preview?: boolean;
   }) {
     this.input = el('input', {
@@ -61,7 +59,8 @@ export class RecipePicker {
     if (v.ok) {
       this.say(`Yes, we can make it! ${v.message}`, 'ok');
       this.opts.onApproved(v.recipe);
-      if (this.opts.preview !== false) this.preview.replaceChildren(...recipeChips(v.recipe));
+      const recipe = v.recipe;
+      if (this.opts.preview !== false) this.preview.replaceChildren(recipeBookButton(() => recipe));
     } else {
       this.preview.replaceChildren();
       this.say(`${v.message} Try a different recipe!`, 'bad');
@@ -75,13 +74,4 @@ export class RecipePicker {
     this.status.textContent = text;
     this.status.dataset.tone = tone;
   }
-}
-
-/** Little ingredient + pan chips summarising a recipe. */
-export function recipeChips(r: Recipe): HTMLElement[] {
-  const chip = (src: string, label: string) => el('span', { class: 'recipe-chip' }, el('img', { src, alt: '' }), el('span', {}, label));
-  return [
-    ...r.prepSteps.map((st) => chip(ingredientSprite(st.id), `${INGREDIENTS[st.id].name} ${st.display}`)),
-    chip(panSprite(r.pan, true), `${r.bake.temp}°C · ${panName(r.pan)}`),
-  ];
 }

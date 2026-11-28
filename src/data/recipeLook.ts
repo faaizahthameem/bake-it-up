@@ -51,9 +51,11 @@ export function recipeLook(recipe: Recipe): RecipeLook {
     rgb = rgb.map((v, i) => v + p[i] * w);
     wSum += w;
   }
-  const look: RecipeLook = wSum > 0
+  let look: RecipeLook = wSum > 0
     ? { tint: hex(rgb.map((v) => v / wSum)), strength: Math.min(0.75, wSum), speckles }
     : { tint: null, strength: 0, speckles };
+  // An explicit crumb colour (red velvet, matcha…) wins over the ingredient blend.
+  if (recipe.spongeColor && /^#[0-9a-f]{6}$/i.test(recipe.spongeColor)) look = { tint: recipe.spongeColor, strength: 0.7, speckles };
   cache.set(recipe, look);
   return look;
 }
@@ -63,9 +65,20 @@ export function tinted(base: string, look: RecipeLook, scale = 1) {
   return look.tint ? blend(base, look.tint, look.strength * scale) : base;
 }
 
-/** "cupcakes" / "cookies" / "cake", for friendly text. */
-export const bakeNoun = (recipe: Recipe) => (recipe.pan === 'muffin' ? 'cupcakes' : recipe.pan === 'sheet' ? 'cookies' : 'cake');
-/** One of them: "cupcake" / "cookie" / "cake". */
-export const bakeOne = (recipe: Recipe) => (recipe.pan === 'muffin' ? 'cupcake' : recipe.pan === 'sheet' ? 'cookie' : 'cake');
-/** The pan's name: "muffin tray" / "baking sheet" / "cake tin". */
-export const panName = (pan: PanType | undefined) => (pan === 'muffin' ? 'muffin tray' : pan === 'sheet' ? 'baking sheet' : 'cake tin');
+const NOUNS: Record<PanType, [one: string, many: string, pan: string]> = {
+  round: ['cake', 'cake', 'cake tin'],
+  loaf: ['loaf', 'loaf', 'loaf tin'],
+  muffin: ['cupcake', 'cupcakes', 'muffin tray'],
+  sheet: ['cookie', 'cookies', 'baking sheet'],
+  croissant: ['croissant', 'croissants', 'baking tray'],
+  painAuChocolat: ['pain au chocolat', 'pains au chocolat', 'baking tray'],
+  danish: ['danish', 'danishes', 'baking tray'],
+};
+const nouns = (pan: PanType | undefined) => NOUNS[pan ?? 'round'] ?? NOUNS.round;
+
+/** "cupcakes" / "cookies" / "croissants" / "cake", for friendly text. */
+export const bakeNoun = (recipe: Recipe) => nouns(recipe.pan)[1];
+/** One of them: "cupcake" / "cookie" / "croissant" / "cake". */
+export const bakeOne = (recipe: Recipe) => nouns(recipe.pan)[0];
+/** The pan's name: "muffin tray" / "baking sheet" / "loaf tin" / "cake tin"… */
+export const panName = (pan: PanType | undefined) => nouns(pan)[2];

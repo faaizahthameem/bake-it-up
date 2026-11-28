@@ -19,6 +19,8 @@ import { Checklist } from '../../ui/Checklist';
 import { StageHud, fmtTime, starsFor } from '../../ui/StageHud';
 import { el } from '../../ui/dom';
 import { race } from '../../net/RaceSession';
+import { isPastryPan, bakeFamily } from '../../data/recipes';
+import { pastryColor } from '../../art/pastry';
 import { recipeLook, bakeNoun, panName, blend, tinted } from '../../data/recipeLook';
 import { drawCake, drawStand } from '../../art/decorate';
 
@@ -313,7 +315,9 @@ export class OvenScene implements Scene {
         this.mistakes++;
         sfx.wrong();
         this.ovenMood = 'oops'; this.ovenMoodT = 2.5;
-        this.guide.say('Opening the door early lets cold air rush in, and the half-set cake sinks in the middle. Close it and let it keep baking!',
+        this.guide.say(bakeFamily(game.state.recipe) === 'pastry'
+          ? 'Opening the door early lets the steam escape, and the puffing layers flop back down. Close it and let them keep baking!'
+          : `Opening the door early lets cold air rush in, and the half-set ${this.noun} sinks in the middle. Close it and let it keep baking!`,
           { title: 'Too early — it sank!', tone: 'oops', mood: 'oops', ms: 8000 });
       } else {
         this.guide.say('Still too early — keep that door closed!', { title: 'Patience', tone: 'tip', mood: 'oops', ms: 3500 });
@@ -323,14 +327,13 @@ export class OvenScene implements Scene {
     // Skewer test
     this.skT = 0;
     this.skWet = this.bakeMin < b.done[0];
-    this.guide.say('Let’s do the skewer test: poke it into the middle and see what comes out…', { title: 'Is it done?', tone: 'tip', mood: 'wow', ms: 3000 });
+    this.guide.say(this.text().check, { title: 'Is it done?', tone: 'tip', mood: 'wow', ms: 3000 });
   }
 
   private finishSkewer() {
     this.skT = -1;
     if (this.skWet) {
-      this.guide.say('Wet batter on the skewer — the middle isn’t set yet. Close the door and give it a few more minutes.',
-        { title: 'Not quite done', tone: 'tip', mood: 'happy', ms: 6000 });
+      this.guide.say(this.text().wet, { title: 'Not quite done', tone: 'tip', mood: 'happy', ms: 6000 });
       return;
     }
     this.takeOut();
@@ -346,13 +349,13 @@ export class OvenScene implements Scene {
       this.doneness = 'Golden & perfect';
       sfx.correct();
       this.ovenMood = 'cheer'; this.ovenMoodT = 3;
-      this.guide.say('The skewer comes out clean and the top is golden and springy — perfectly baked! Move the tin onto the cooling rack.',
+      this.guide.say(this.text().perfect,
         { title: 'Done to perfection ✓', tone: 'good', mood: 'cheer', ms: 8000 });
     } else if (m <= b.dry) {
       this.doneness = 'A little dry';
       this.mistakes++;
       sfx.correct();
-      this.guide.say('Clean skewer, but the crust is dark — a few minutes too long dries a sponge out. Onto the cooling rack it goes!',
+      this.guide.say(this.text().dry,
         { title: 'A little over-baked', tone: 'tip', mood: 'wow', ms: 8000 });
     } else {
       this.doneness = 'Burnt';
@@ -395,7 +398,9 @@ export class OvenScene implements Scene {
     game.completeStage('oven', { timeSec: this.playTime, mistakes: this.mistakes, stars });
     sfx.fanfare();
     this.fx.rain(this.W, 220);
-    this.guide.say(`You baked a ${game.state.recipe.name} from shopping list to golden ${this.noun}. Chef Bun is SO proud of you!`,
+    const nm = game.state.recipe.name;
+    const article = /s$/i.test(nm) ? '' : /^[aeiou]/i.test(nm) ? 'an ' : 'a ';
+    this.guide.say(`You baked ${article}${nm} from shopping list to golden ${this.noun}. Chef Bun is SO proud of you!`,
       { title: 'You did it!', tone: 'good', mood: 'cheer', ms: 0 });
 
     const res = game.state.results;
@@ -669,8 +674,33 @@ export class OvenScene implements Scene {
     this.fx.draw(ctx);
   }
 
+  /** Doneness wording that fits the bake (sponge skewer test vs. pastry colour vs. cookie edges). */
+  private text() {
+    const pan = this.panWord;
+    const fam = bakeFamily(game.state.recipe);
+    if (fam === 'pastry') return {
+      check: 'Let’s check: tap one and look at the colour of the layers…',
+      wet: 'Still pale and soft — the layers need longer to puff up and turn crisp. Close the door and keep baking.',
+      perfect: `Deep golden, puffed and flaky — the butter steamed the layers apart perfectly! Move the ${pan} onto the cooling rack.`,
+      dry: `A bit dark on the edges — pastry browns fast at the end. Onto the cooling rack it goes!`,
+    };
+    if (fam === 'cookie') return {
+      check: 'Let’s check: are the edges golden while the middles are still a little soft?',
+      wet: 'The middles are still raw dough — give them a couple more minutes.',
+      perfect: `Golden edges, soft middles — perfect! Cookies keep firming up as they cool. Move the ${pan} onto the cooling rack.`,
+      dry: 'Crunchy all the way through — a minute or two less keeps cookies chewy. Onto the cooling rack!',
+    };
+    return {
+      check: 'Let’s do the skewer test: poke it into the middle and see what comes out…',
+      wet: 'Wet batter on the skewer — the middle isn’t set yet. Close the door and give it a few more minutes.',
+      perfect: `The skewer comes out clean and the top is golden and springy — perfectly baked! Move the ${pan} onto the cooling rack.`,
+      dry: 'Clean skewer, but the crust is dark — a few minutes too long dries a sponge out. Onto the cooling rack it goes!',
+    };
+  }
+
   /** Crust colour of the finished bake, including the recipe tint (e.g. cocoa). */
   private revealCrust(bake: number) {
+    if (isPastryPan(game.state.recipe.pan)) return pastryColor(bake);
     const base = crustColor(bake);
     return this.rlook.tint ? blend(base, this.rlook.tint, this.rlook.strength * 0.85) : base;
   }
@@ -687,15 +717,18 @@ export class OvenScene implements Scene {
     const k = this.skT;
     const depth = k < 0.4 ? ease.outCubic(k / 0.4) : k < 0.8 ? 1 : 1 - ease.inCubic(clamp((k - 0.8) / 0.4));
     const tipY = lerp(-170, -40, depth);
-    ctx.save(); ctx.translate(14, tipY);
-    drawSkewer(ctx, 120, this.skWet && k > 0.8 ? 1 : 0);
-    ctx.restore();
+    const cakeLike = bakeFamily(game.state.recipe) === 'cake';
+    if (cakeLike) { // only sponges get the skewer; pastries & cookies are judged by colour
+      ctx.save(); ctx.translate(14, tipY);
+      drawSkewer(ctx, 120, this.skWet && k > 0.8 ? 1 : 0);
+      ctx.restore();
+    }
     if (k > 1.0) {
       ctx.save(); ctx.globalAlpha = clamp((k - 1) / 0.2);
       ctx.font = '700 22px Fredoka, Nunito, sans-serif'; ctx.textAlign = 'center';
       ctx.fillStyle = this.skWet ? palette.coral : palette.green;
       ctx.strokeStyle = palette.ink; ctx.lineWidth = 5;
-      const txt = this.skWet ? 'Wet!' : 'Clean!';
+      const txt = cakeLike ? (this.skWet ? 'Wet!' : 'Clean!') : (this.skWet ? 'Still pale!' : 'Golden!');
       ctx.strokeText(txt, 70, -190); ctx.fillText(txt, 70, -190);
       ctx.restore();
     }

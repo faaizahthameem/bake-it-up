@@ -2,7 +2,8 @@ import type { App } from '../../app';
 import type { Scene } from '../../core/SceneManager';
 import { game } from '../../core/GameState';
 import { sfx } from '../../core/audio';
-import { createFitCanvas, type FitCanvas } from '../../core/canvas';
+import { createFitCanvas, rr, type FitCanvas } from '../../core/canvas';
+import { bakeFamily } from '../../data/recipes';
 import { Particles } from '../../core/particles';
 import { palette } from '../../core/palette';
 import { clamp, damp, ease, lerp, Spring } from '../../core/math';
@@ -130,6 +131,14 @@ export class MixingScene implements Scene {
   private grabbedOnce = false;
   private par = 0;
 
+  /** Cookies only: after mixing, scoop balls of dough onto the baking sheet. */
+  private cookie = bakeFamily(game.state.recipe) === 'cookie';
+  private scooping = false;
+  private shift = 0;
+  private holdingDough = false;
+  private balls: { slot: number; born: number }[] = [];
+  private static readonly BALLS = 6;
+
   // layout
   private W = 0; private H = 0; private s = 1;
   private bowl: TopBowl = { cx: 0, cy: 0, R: 100, k: 0.72 };
@@ -145,7 +154,8 @@ export class MixingScene implements Scene {
     host.append(this.root);
     this.hud = new StageHud(this.root, { stage: 3, title: 'Circular Mixing', onHome: () => this.goHome() });
     this.list = new Checklist(this.root, 'Mixing steps', game.state.recipe.name,
-      STEPS.map((st) => ({ id: st.id, img: decorSprite(st.tool), label: st.label })), true);
+      [...STEPS.map((st) => ({ id: st.id, img: decorSprite(st.tool), label: st.label })),
+        ...(this.cookie ? [{ id: 'scoop', img: panSprite('sheet', false), label: 'Scoop & space' }] : [])], true);
     this.guide = new Guide(this.root);
     this.picker = new Picker<Tool>(this.app.input);
     this.app.cursor.showForPointer = true;
@@ -199,8 +209,8 @@ export class MixingScene implements Scene {
     this.fc.resize();
     this.W = this.fc.w; this.H = this.fc.h;
     this.s = clamp(Math.min(this.W / 1440, this.H / 900), 0.55, 1.3);
-    const R = Math.min(this.W * 0.25, this.H * 0.36) * 0.9;
-    this.bowl = { cx: this.W / 2, cy: this.H * 0.55, R, k: 0.72 };
+    const R = Math.min(this.W * 0.25, this.H * 0.36) * 0.9 * (1 - this.shift * 0.18);
+    this.bowl = { cx: this.W / 2 - this.shift * this.W * 0.2, cy: this.H * 0.55, R, k: 0.72 };
   }
 
   /** Lumps from whatever prep put in the bowl. */
@@ -422,14 +432,109 @@ export class MixingScene implements Scene {
   }
 
   private finishFold() {
-    if (this.phase !== 'play') return;
+    if (this.phase !== 'play' || this.scooping) return;
     this.list.setChecked('fold', true);
+    if (this.cookie) { this.startScoop(); return; }
     this.complete();
+  }
+
+  // ================================================================= cookie scooping
+  private startScoop() {
+    this.scooping = true;
+    if (this.held) this.release(false);
+    sfx.correct();
+    this.list.setProgress(STEPS.length);
+    this.list.setActive('scoop');
+    this.guide.say('Cookie dough ready! Pinch the dough in the bowl and drop a ball on each spot of the baking sheet. Leave space between them — cookies spread out as they bake!',
+      { title: 'Scoop & space', tone: 'good', mood: 'cheer', ms: 9000 });
+  }
+
+  private trayRect() { const s = this.s; return { x: this.W * 0.7, y: this.H * 0.56, w: 380 * s, h: 260 * s }; }
+  private slotPos(i: number) {
+    const r = this.trayRect();
+    return { x: r.x + ((i % 3) - 1) * r.w * 0.31, y: r.y + (Math.floor(i / 3) - 0.5) * r.h * 0.46 };
+  }
+  private nearSlot(x: number, y: number) {
+    let best = -1, bd = 75 * this.s;
+    for (let i = 0; i < MixingScene.BALLS; i++) {
+      const p = this.slotPos(i), d = Math.hypot(x - p.x, y - p.y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+  }
+
+  private updateScoop(dt: number) {
+    const input = this.app.input;
+    this.shift = damp(this.shift, 1, 4, dt);
+    this.layout();
+    if (this.phase !== 'play') return;
+    const b = this.bowl;
+    const inBowl = Math.hypot((input.x - b.cx) / b.R, (input.y - b.cy) / (b.R * b.k)) < 0.95;
+    if (!this.holdingDough) {
+      if (inBowl) input.hint = 'hover';
+      if (input.justPressed && !input.consumed && inBowl) { this.holdingDough = true; sfx.grab(); }
+      return;
+    }
+    const slot = this.nearSlot(input.x, input.y);
+    const taken = slot >= 0 && this.balls.some((bl) => bl.slot === slot);
+    input.hint = slot >= 0 && !taken ? 'drop' : 'grab';
+    if (slot >= 0 && !taken) { const sp = this.slotPos(slot); input.setMagnet(sp.x, sp.y, input.usingHand ? 0.3 : 0); }
+    if (input.down) return;
+    this.holdingDough = false;
+    if (slot >= 0 && !taken && !input.lostRelease) {
+      this.balls.push({ slot, born: this.t });
+      const sp = this.slotPos(slot);
+      sfx.plop();
+      this.fx.burst(sp.x, sp.y, { n: 6, shape: 'sparkle', speed: 160, size: 7, gravity: 150, life: 0.5 });
+      if (race.racing) race.reportFrac((STEPS.length + this.balls.length / MixingScene.BALLS) / (STEPS.length + 1));
+      if (this.balls.length >= MixingScene.BALLS) this.finishScoop();
+    } else {
+      sfx.release();
+      if (taken) this.guide.say('That spot already has a cookie — give each one room to spread!', { tone: 'tip', mood: 'wow', ms: 3500 });
+    }
+  }
+
+  private finishScoop() {
+    this.list.setChecked('scoop', true);
+    this.guide.say('Evenly spaced and all the same size, so they bake at the same speed. Perfect!', { title: 'Scooped ✓', tone: 'good', mood: 'cheer', ms: 5000 });
+    this.complete();
+  }
+
+  private drawDoughBall(ctx: CanvasRenderingContext2D, x: number, y: number, k: number) {
+    const r = 30 * this.s * k;
+    shape(ctx, () => { ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.86, 0, 0, Math.PI * 2); }, this.base2, { shadeX: x + r * 0.3, hi: [x - r * 0.55, y - r * 0.6, r * 0.35, r * 0.18], line: 2.6 });
+    const sp = this.look.speckles;
+    if (sp.length) for (let i = 0; i < 5; i++) {
+      const a = i * 2.4 + x * 0.01, d = r * (0.25 + (i % 3) * 0.2);
+      ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, r * 0.13, r * 0.1, a, 0, Math.PI * 2);
+      ctx.fillStyle = sp[i % sp.length]; ctx.fill();
+    }
+  }
+
+  private drawScoop(ctx: CanvasRenderingContext2D) {
+    const s = this.s, r = this.trayRect();
+    ctx.save(); ctx.globalAlpha = clamp(this.shift * 1.4);
+    rr(ctx, r.x - r.w / 2, r.y - r.h / 2, r.w, r.h, 14 * s); ctx.fillStyle = '#D9DEE6'; ctx.fill(); inkStroke(ctx, 3);
+    rr(ctx, r.x - r.w / 2 + 10, r.y - r.h / 2 + 10, r.w - 20, r.h - 20, 8 * s); ctx.fillStyle = '#FFFDF6'; ctx.fill();
+    for (let i = 0; i < MixingScene.BALLS; i++) {
+      if (this.balls.some((b) => b.slot === i)) continue;
+      const p = this.slotPos(i);
+      ctx.setLineDash([6, 6]); ctx.strokeStyle = 'rgba(90,58,46,0.35)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 30 * s, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const b of this.balls) {
+      const p = this.slotPos(b.slot);
+      const age = this.t - b.born;
+      this.drawDoughBall(ctx, p.x, p.y, age < 0.3 ? 0.6 + (age / 0.3) * 0.4 : 1);
+    }
+    ctx.restore();
+    if (this.holdingDough) { const input = this.app.input; this.drawDoughBall(ctx, input.x, input.y, 1.1); }
   }
 
   private refresh() {
     let n = 0;
     STEPS.forEach((_st, i) => { if (i < this.cur || (i === FOLD && this.phase === 'complete')) n++; });
+    if (this.cookie && this.phase === 'complete') n = STEPS.length + 1;
     this.list.setProgress(n);
     this.list.setActive(this.phase === 'complete' ? null : this.step().id);
   }
@@ -462,6 +567,7 @@ export class MixingScene implements Scene {
       items: [
         { img: decorSprite('whisk'), name: 'Mix', caption: 'Pale & airy' },
         { img: decorSprite('spatula'), name: 'Fold', caption: 'Streak-free' },
+        ...(this.cookie ? [{ img: panSprite('sheet', false), name: 'Scoop', caption: `${MixingScene.BALLS} cookies` }] : []),
         { img: decorSprite('batter'), name: 'Batter', caption: tex },
       ],
       next: { label: 'Next: Oven Baking', sub: 'Into the oven!', onClick: () => this.next() },
@@ -483,6 +589,13 @@ export class MixingScene implements Scene {
       this.playTime += dt;
       this.hud.setTimer(this.playTime);
       if (this.coachT > 0 && (this.coachT -= dt) <= 0) this.hud.hideCoach();
+    }
+
+    if (this.scooping) {
+      this.updateScoop(dt);
+      this.fx.update(dt);
+      this.render(false);
+      return;
     }
 
     let inBowl = false;
@@ -545,7 +658,7 @@ export class MixingScene implements Scene {
     }
 
     // Tools at rest (and returning)
-    for (const tool of this.tools) if (tool.state !== 'held') this.drawRestingTool(ctx, tool);
+    if (!this.scooping) for (const tool of this.tools) if (tool.state !== 'held') this.drawRestingTool(ctx, tool);
 
     // Bowl
     const sq = this.bowlSquash.x * 0.008;
@@ -555,13 +668,14 @@ export class MixingScene implements Scene {
     drawTopBowlBack(ctx, sb, mood, blinkAmount(t, 2), inBowl ? 0.6 : 0);
     this.drawBatter(ctx, sb);
     drawTopBowlRim(ctx, sb);
-    if (this.phase === 'play') drawRimProgress(ctx, sb, this.progress[this.cur], this.cur === FOLD ? palette.mintDeep : palette.pinkDeep);
+    if (this.phase === 'play' && !this.scooping) drawRimProgress(ctx, sb, this.progress[this.cur], this.cur === FOLD ? palette.mintDeep : palette.pinkDeep);
+    if (this.scooping) this.drawScoop(ctx);
 
     // Held tool
     if (this.held) this.drawHeldTool(ctx, this.held, inBowl);
 
     // Dial + meters
-    if (this.phase === 'play') {
+    if (this.phase === 'play' && !this.scooping) {
       const st = this.step();
       const z = st.zones;
       const sp = this.speed;
@@ -758,6 +872,7 @@ export class MixingScene implements Scene {
     return {
       phase: this.phase, cur: this.cur, step: this.step().id, progress: [...this.progress], mistakes: this.mistakes,
       overmix: this.overmix, speed: this.speed, held: this.held?.id ?? null,
+      scooping: this.scooping, balls: this.balls.length, slots: Array.from({ length: MixingScene.BALLS }, (_, i) => this.slotPos(i)),
       bowl: { ...this.bowl },
       tools: Object.fromEntries(this.tools.map((t) => { const b = this.toolBox(t); return [t.id, { x: b.cx, y: b.cy }]; })),
     };
