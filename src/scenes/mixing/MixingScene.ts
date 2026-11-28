@@ -22,7 +22,12 @@ import { race } from '../../net/RaceSession';
 
 type Phase = 'intro' | 'play' | 'complete';
 type ToolId = 'whisk' | 'spatula';
-type StepId = 'slow' | 'beat' | 'fold';
+type StepId = 'mix' | 'fold';
+
+/** Minimum movement (in bowl radii) before a new stir direction is sampled — filters hand jitter. */
+const STIR_MIN_STEP = 0.035;
+/** Direction changes sharper than this (radians) are treated as jabs, not stirring. */
+const STIR_MAX_TURN = 2.2;
 
 interface MixStep {
   id: StepId; label: string; tool: ToolId; circles: number; zones: TempoZones;
@@ -33,24 +38,20 @@ interface MixStep {
 
 const STEPS: MixStep[] = [
   {
-    id: 'slow', label: 'Start slow', tool: 'whisk', circles: 3, slowFactor: 0.6,
-    zones: { lo: 0.8, hi: 3.4, danger: 5, max: 10 },
-    title: 'Everything’s coming together',
-    done: 'Starting slowly lets the butter soften into the sugar without sending flour flying out of the bowl.',
-  },
-  {
-    id: 'beat', label: 'Beat until pale', tool: 'whisk', circles: 6, slowFactor: 0.25,
-    zones: { lo: 2.6, hi: 6.4, danger: 8.6, max: 10 },
+    id: 'mix', label: 'Mix it up', tool: 'whisk', circles: 3, slowFactor: 0.5,
+    zones: { lo: 1.2, hi: 6, danger: 8.6, max: 10 },
     title: 'Light and fluffy!',
-    done: 'Fast beating traps millions of tiny air bubbles — see how the batter turned pale? That air is what makes a sponge light.',
+    done: 'Whisking blends the butter, sugar and eggs and traps tiny air bubbles — see how the batter turned pale? That air is what makes a sponge light.',
   },
   {
-    id: 'fold', label: 'Fold gently', tool: 'spatula', circles: 2.5, slowFactor: 0.8,
-    zones: { lo: 0.5, hi: 2.4, danger: 3.6, max: 10 },
+    id: 'fold', label: 'Fold gently', tool: 'spatula', circles: 1.5, slowFactor: 0.8,
+    zones: { lo: 0.5, hi: 2.8, danger: 4, max: 10 },
     title: 'Perfectly folded',
     done: 'Folding gently keeps the air in, and stopping as soon as the flour disappears keeps the gluten relaxed for a tender crumb.',
   },
 ];
+/** Index of the final (fold) step. */
+const FOLD = STEPS.length - 1;
 
 interface Tool {
   id: ToolId;
@@ -98,12 +99,14 @@ export class MixingScene implements Scene {
   private trail: { u: number; v: number; t: number }[] = [];
 
   private cur = 0;
-  private progress = [0, 0, 0];
+  private progress = STEPS.map(() => 0);
   private overmix = 0;
   private overmixWarned = false;
   private foldFullWarned = false;
   private speed = 0;
+  /** Heading of the last stir movement (radians) and where it was measured from. */
   private lastAng: number | null = null;
+  private lastPt: { u: number; v: number } | null = null;
   private swirl = 0;
   private tickAcc = 0;
   private dangerT = 0;
@@ -127,6 +130,7 @@ export class MixingScene implements Scene {
 
   // ================================================================= lifecycle
   mount(host: HTMLElement) {
+    sfx.music('mixing');
     this.root = el('div', { class: 'mixing' });
     this.fc = createFitCanvas('game-canvas');
     this.root.append(this.fc.canvas);
@@ -154,7 +158,7 @@ export class MixingScene implements Scene {
       '<b>Pinch</b> the whisk · stir in <b>circles</b> inside the bowl',
       '<b>Hold &amp; drag</b> the whisk in <b>circles</b> inside the bowl');
     this.coachT = 7;
-    this.guide.say('Time to mix! Grab the whisk and stir in circles. Start slow — watch the speed dial and keep it in the green.',
+    this.guide.say('Time to mix! Grab the whisk and stir in circles — keep the speed dial in the green.',
       { title: 'Let’s make batter', mood: 'cheer', ms: 8000 });
   }
 
@@ -240,7 +244,7 @@ export class MixingScene implements Scene {
     t.squash.kick(-6);
     this.held = t;
     this.picker.clear();
-    this.lastAng = null;
+    this.lastAng = null; this.lastPt = null;
     sfx.grab();
     if (!this.grabbedOnce) { this.grabbedOnce = true; this.hud.hideCoach(); }
     const st = this.step();
@@ -257,10 +261,10 @@ export class MixingScene implements Scene {
     this.held = null;
     t.state = 'returning';
     t.fx = t.x; t.fy = t.y; t.fr = HOLD_ROT; t.p = 0;
-    this.lastAng = null;
+    this.lastAng = null; this.lastPt = null;
     sfx.release();
     if (lost) this.guide.say('I lost sight of your hand, so I set the tool down.', { tone: 'tip', mood: 'wow', ms: 3500 });
-    if (this.phase === 'play' && this.cur === 2 && this.progress[2] >= 1) this.finishFold();
+    if (this.phase === 'play' && this.cur === FOLD && this.progress[FOLD] >= 1) this.finishFold();
   }
 
   // ================================================================= mixing logic
@@ -270,18 +274,28 @@ export class MixingScene implements Scene {
     const u = (t.x - b.cx) / b.R, v = (t.y - b.cy) / (b.R * b.k);
     const r = Math.hypot(u, v);
     let d = 0;
-    if (r < 0.95 && r > 0.1) {
-      const ang = Math.atan2(v, u);
-      if (this.lastAng !== null) {
-        d = ang - this.lastAng;
-        if (d > Math.PI) d -= Math.PI * 2;
-        if (d < -Math.PI) d += Math.PI * 2;
+    if (r < 0.95) {
+      // Measure how much the direction of movement turns, not the angle around the
+      // bowl's centre: one loop is a full 2π turn whatever its size or position, so
+      // small circles anywhere in the bowl count as full stirs.
+      if (!this.lastPt) this.lastPt = { u, v };
+      const du = u - this.lastPt.u, dv = v - this.lastPt.v;
+      if (Math.hypot(du, dv) > STIR_MIN_STEP) {
+        const ang = Math.atan2(dv, du);
+        if (this.lastAng !== null) {
+          let dh = ang - this.lastAng;
+          if (dh > Math.PI) dh -= Math.PI * 2;
+          if (dh < -Math.PI) dh += Math.PI * 2;
+          // A near-reversal is a back-and-forth jab, not part of a circle.
+          if (Math.abs(dh) < STIR_MAX_TURN) d = dh;
+        }
+        this.lastAng = ang;
+        this.lastPt = { u, v };
       }
-      this.lastAng = ang;
       this.outsideT = 0;
       this.trail.push({ u, v, t: this.t });
     } else {
-      this.lastAng = null;
+      this.lastAng = null; this.lastPt = null;
       this.outsideT += dt;
       if (this.outsideT > 2.2 && this.warnCd <= 0 && this.phase === 'play') {
         this.warnCd = 8;
@@ -321,13 +335,13 @@ export class MixingScene implements Scene {
     } else this.dangerT = 0;
 
     // Gentle nudges
-    if (st.id === 'beat' && sp < z.lo) {
+    if (st.id === 'mix' && sp < z.lo) {
       this.slowT += dt;
       if (this.slowT > 3 && this.warnCd <= 0) { this.warnCd = 7; this.slowT = 0; this.guide.say('Faster! Brisk circles whip air into the batter — aim for the green.', { title: 'Speed it up', tone: 'tip', mood: 'wow', ms: 4000 }); }
     } else this.slowT = 0;
 
     if (st.id === 'fold') {
-      if (this.progress[2] >= 1) {
+      if (this.progress[FOLD] >= 1) {
         this.addOvermix(ad * 0.045);
         if (!this.foldFullWarned) {
           this.foldFullWarned = true;
@@ -340,7 +354,7 @@ export class MixingScene implements Scene {
 
     this.progress[this.cur] = Math.min(1, this.progress[this.cur] + (ad * zf) / (Math.PI * 2 * st.circles));
     if (race.racing) race.reportFrac((this.cur + this.progress[this.cur]) / STEPS.length);
-    if (this.progress[this.cur] >= 1 && this.cur < 2) this.completeStep();
+    if (this.progress[this.cur] >= 1 && this.cur < FOLD) this.completeStep();
   }
 
   private dangerEvent(st: MixStep) {
@@ -349,15 +363,7 @@ export class MixingScene implements Scene {
     const b = this.bowl;
     this.bowlSquash.kick(8);
     this.mood = 'oops'; this.moodT = 2;
-    if (st.id === 'slow') {
-      this.mistakes++;
-      sfx.wrong();
-      for (let i = 0; i < 10; i++) {
-        const a = Math.random() * Math.PI * 2;
-        this.fx.burst(b.cx + Math.cos(a) * b.R * 0.9, b.cy + Math.sin(a) * b.R * b.k * 0.9, { n: 2, shape: 'puff', colors: [palette.white, '#FFF4E0'], speed: 160, gravity: -60, size: 16, life: 1.1 });
-      }
-      this.guide.say('Whoa — flour cloud! Start with slow, gentle circles until everything comes together.', { title: 'Too fast for the start!', tone: 'oops', mood: 'oops', ms: 6000 });
-    } else if (st.id === 'beat') {
+    if (st.id === 'mix') {
       this.mistakes++;
       sfx.wrong();
       for (let i = 0; i < 4; i++) {
@@ -409,7 +415,7 @@ export class MixingScene implements Scene {
 
   private refresh() {
     let n = 0;
-    STEPS.forEach((_st, i) => { if (i < this.cur || (i === 2 && this.phase === 'complete')) n++; });
+    STEPS.forEach((_st, i) => { if (i < this.cur || (i === FOLD && this.phase === 'complete')) n++; });
     this.list.setProgress(n);
     this.list.setActive(this.phase === 'complete' ? null : this.step().id);
   }
@@ -422,7 +428,7 @@ export class MixingScene implements Scene {
     this.phase = 'complete';
     this.refresh();
     this.hud.hideCoach();
-    const st = STEPS[2];
+    const st = STEPS[FOLD];
     sfx.correct();
     const stars = starsFor(this.mistakes);
     game.set({ batter: { air: clamp(1 - this.overmix * 0.5), toughness: this.overmix } });
@@ -440,8 +446,7 @@ export class MixingScene implements Scene {
         { value: String(m), label: m === 1 ? 'slip-up' : 'slip-ups' },
       ],
       items: [
-        { img: decorSprite('whisk'), name: 'Start slow', caption: 'Combined' },
-        { img: decorSprite('whisk'), name: 'Beat', caption: 'Pale & airy' },
+        { img: decorSprite('whisk'), name: 'Mix', caption: 'Pale & airy' },
         { img: decorSprite('spatula'), name: 'Fold', caption: 'Streak-free' },
         { img: decorSprite('batter'), name: 'Batter', caption: tex },
       ],
@@ -476,7 +481,7 @@ export class MixingScene implements Scene {
       input.hint = inBowl ? 'drop' : 'grab';
       this.stir(dt);
       // Fold done + resting still for a moment also finishes (friendly for pinching hands).
-      if (this.phase === 'play' && this.cur === 2 && this.progress[2] >= 1) {
+      if (this.phase === 'play' && this.cur === FOLD && this.progress[FOLD] >= 1) {
         this.idleFullT = this.speed < 0.3 ? this.idleFullT + dt : 0;
         if (this.idleFullT > 1.4) this.finishFold();
       }
@@ -536,7 +541,7 @@ export class MixingScene implements Scene {
     drawTopBowlBack(ctx, sb, mood, blinkAmount(t, 2), inBowl ? 0.6 : 0);
     this.drawBatter(ctx, sb);
     drawTopBowlRim(ctx, sb);
-    if (this.phase === 'play') drawRimProgress(ctx, sb, this.progress[this.cur], this.cur === 2 ? palette.mintDeep : palette.pinkDeep);
+    if (this.phase === 'play') drawRimProgress(ctx, sb, this.progress[this.cur], this.cur === FOLD ? palette.mintDeep : palette.pinkDeep);
 
     // Held tool
     if (this.held) this.drawHeldTool(ctx, this.held, inBowl);
@@ -547,7 +552,7 @@ export class MixingScene implements Scene {
       const z = st.zones;
       const sp = this.speed;
       const [hint, col] = !this.held ? ['Grab the ' + st.tool, palette.inkSoft]
-        : sp < z.lo ? [st.id === 'beat' ? 'Faster!' : 'Keep stirring', palette.inkSoft]
+        : sp < z.lo ? [st.id === 'mix' ? 'Faster!' : 'Keep stirring', palette.inkSoft]
         : sp <= z.hi ? ['Perfect!', palette.greenDeep]
         : sp <= z.danger ? ['Easy…', palette.yellowDeep] : ['Too fast!', palette.coralDeep];
       const gx = Math.min(this.W - 130 * this.s, b.cx + b.R + 200 * this.s), gy = this.H * 0.34;
@@ -560,7 +565,9 @@ export class MixingScene implements Scene {
   }
 
   private drawBatter(ctx: CanvasRenderingContext2D, b: TopBowl) {
-    const p0 = this.progress[0], p1 = this.progress[1], p2 = this.cur === 2 || this.phase === 'complete' ? this.progress[2] : 0;
+    const pm = this.progress[0];
+    const p0 = Math.min(1, pm * 2), p1 = Math.max(0, pm * 2 - 1);
+    const p2 = this.cur === FOLD || this.phase === 'complete' ? this.progress[FOLD] : 0;
     const rise = p1 * (1 - this.overmix * 0.4);
     ctx.save();
     batterPath(ctx, b, rise);

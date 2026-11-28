@@ -6,25 +6,23 @@ import { createFitCanvas, type FitCanvas } from '../core/canvas';
 import { damp } from '../core/math';
 import { drawHeroCake } from '../art/props';
 import { blinkAmount } from '../art/style';
-import { ingredientSprite, decorSprite, mascotSprite, type DecorId } from '../art/sprites';
+import { ingredientSprite, decorSprite, type DecorId } from '../art/sprites';
 import type { IngredientId } from '../data/ingredients';
 import { el } from '../ui/dom';
+import { RECIPES } from '../data/recipes';
+import { checkRecipe, geminiEnabled } from '../core/gemini';
 
-const LOGO = [
-  ['B', 'pink'], ['a', 'mint'], ['k', 'yellow'], ['e', 'purple'],
-  ['I', 'green'], ['t', 'pink'],
-  ['U', 'mint'], ['p', 'yellow'],
-] as const;
+const LOGO = ['B', 'a', 'k', 'e', 'I', 't', 'U', 'p'] as const;
 
 const FLOATERS: { kind: 'ing' | 'decor'; id: string; x: number; y: number; s: number; d: number; r: number; depth: number }[] = [
-  { kind: 'decor', id: 'cupcake', x: 6, y: 18, s: 0.9, d: 0, r: -12, depth: 0.6 },
-  { kind: 'ing', id: 'eggs', x: 3, y: 66, s: 0.85, d: 1.2, r: 8, depth: 0.9 },
+  { kind: 'decor', id: 'cupcake', x: 2, y: 9, s: 0.7, d: 0, r: -12, depth: 0.6 },
+  { kind: 'ing', id: 'eggs', x: 2, y: 87, s: 0.75, d: 1.2, r: 8, depth: 0.9 },
   { kind: 'decor', id: 'strawberry', x: 40, y: 6, s: 0.7, d: 0.6, r: 14, depth: 0.4 },
   { kind: 'ing', id: 'flour', x: 88, y: 10, s: 0.8, d: 2.1, r: 10, depth: 0.7 },
   { kind: 'decor', id: 'donut', x: 93, y: 54, s: 0.8, d: 0.9, r: -16, depth: 1 },
-  { kind: 'ing', id: 'butter', x: 50, y: 88, s: 0.75, d: 1.7, r: -6, depth: 0.5 },
-  { kind: 'decor', id: 'cookie', x: 78, y: 86, s: 0.7, d: 0.3, r: 18, depth: 0.8 },
-  { kind: 'ing', id: 'sugar', x: 21, y: 92, s: 0.7, d: 2.6, r: -14, depth: 0.6 },
+  { kind: 'ing', id: 'butter', x: 38, y: 83, s: 0.7, d: 1.7, r: -6, depth: 0.5 },
+  { kind: 'decor', id: 'cookie', x: 89, y: 84, s: 0.65, d: 0.3, r: 18, depth: 0.8 },
+  { kind: 'ing', id: 'sugar', x: 22, y: 90, s: 0.65, d: 2.6, r: -14, depth: 0.6 },
   { kind: 'decor', id: 'whisk', x: 62, y: 4, s: 0.6, d: 1.4, r: 28, depth: 0.3 },
 ];
 
@@ -42,10 +40,14 @@ export class LandingScene implements Scene {
   private statusEl!: HTMLElement;
   private cards: Record<ControlMode, HTMLButtonElement> = {} as never;
   private starting = false;
+  private startLabel!: HTMLElement;
+  private recipeStatus!: HTMLElement;
+  private checking = false;
 
   constructor(private app: App) {}
 
   mount(host: HTMLElement) {
+    sfx.music('lobby');
     try {
       const saved = localStorage.getItem(MODE_KEY);
       if (saved === 'hand' || saved === 'mouse') this.mode = saved;
@@ -64,8 +66,8 @@ export class LandingScene implements Scene {
     }
 
     const logo = el('h1', { class: 'logo', 'aria-label': 'BakeItUp' });
-    LOGO.forEach(([ch, color], i) => {
-      const s = el('span', { class: `logo-letter c-${color}` }, ch);
+    LOGO.forEach((ch, i) => {
+      const s = el('span', { class: 'logo-letter c-pink' }, ch);
       s.style.setProperty('--i', String(i));
       if (i === 4 || i === 6) s.classList.add('gap');
       logo.append(s);
@@ -82,15 +84,15 @@ export class LandingScene implements Scene {
     steps.forEach(([name, src, open], i) => {
       journey.append(el('li', { class: open ? 'open' : 'soon' },
         el('span', { class: 'j-icon' }, el('img', { src, alt: '' })),
-        el('span', { class: 'j-text' }, el('b', {}, `${i + 1}. ${name}`), el('small', {}, open ? ['Play now', 'After shopping', 'After prep', 'After mixing', 'Bonus!'][i] : 'Coming soon'))));
+        el('span', { class: 'j-text' }, el('b', {}, `${i + 1}. ${name}`), el('small', {}, open ? (i === 0 ? 'Play' : name === 'Decorate' ? 'Bonus' : 'Next') : 'Soon'))));
     });
 
-    this.cards.hand = this.controlCard('hand', 'Hand magic', 'Use your webcam — pinch fingers to grab, open to drop.', handIcon());
-    this.cards.mouse = this.controlCard('mouse', 'Mouse or touch', 'Click or tap and drag. Perfect for trackpads & tablets.', mouseIcon());
+    this.cards.hand = this.controlCard('hand', 'Hand magic', 'Pinch to grab.', handIcon());
+    this.cards.mouse = this.controlCard('mouse', 'Mouse or touch', 'Click and drag.', mouseIcon());
     this.statusEl = el('div', { class: 'control-status', role: 'status' });
 
     const start = el('button', { class: 'btn-start', type: 'button' },
-      el('span', { class: 'btn-start-label' }, 'Start Baking'),
+      this.startLabel = el('span', { class: 'btn-start-label' }, 'Start Baking'),
       el('span', { class: 'btn-start-arrow', html: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' }));
     start.addEventListener('click', () => this.start());
     const friends = el('button', { class: 'btn-friends', type: 'button' },
@@ -101,15 +103,13 @@ export class LandingScene implements Scene {
     });
 
     const copy = el('section', { class: 'hero-copy' },
-      el('div', { class: 'badge' }, el('img', { src: mascotSprite('cheer'), alt: '' }), 'A cozy hand-tracked baking adventure'),
       logo,
-      el('p', { class: 'intro' },
-        'Wave, pinch and stir your way to a perfect sponge cake! Shop the aisles, prep your bowl, mix the batter and bake — all by moving your hands in the air. Chef Bun will teach you the kitchen science along the way.'),
       journey,
       el('div', { class: 'control-pick' },
         el('div', { class: 'control-head' }, 'How do you want to play?'),
         el('div', { class: 'control-cards' }, this.cards.hand, this.cards.mouse),
         this.statusEl),
+      geminiEnabled() ? this.recipeBox() : null,
       el('div', { class: 'cta-row' }, start, friends),
     );
 
@@ -121,12 +121,66 @@ export class LandingScene implements Scene {
       el('div', { class: 'awning', 'aria-hidden': 'true' }),
       floatLayer,
       el('main', { class: 'landing-main' }, copy, art),
-      el('footer', { class: 'landing-foot' }, 'Webcam frames are processed on your device and never leave it.'),
+      el('footer', { class: 'landing-foot' }, 'Your camera stays on your device.'),
     );
     host.append(this.root);
     this.app.cursor.showForPointer = false;
     this.app.cam.setPlacement('bottom-right');
     this.selectMode(this.mode, false);
+  }
+
+  /** "Bake your own" box: Gemini checks the recipe can be made with what's in the kitchen. */
+  private recipeBox() {
+    // Each visit starts from the default recipe until a new one is approved.
+    game.set({ recipe: RECIPES.classicSponge });
+    const input = el('input', {
+      class: 'recipe-input', type: 'text', maxlength: '300',
+      placeholder: 'e.g. Victoria sponge, pound cake, cupcakes…', 'aria-label': 'Your recipe',
+    });
+    const check = el('button', { class: 'recipe-check', type: 'button' }, 'Check');
+    this.recipeStatus = el('div', { class: 'control-status recipe-status', role: 'status' });
+    const run = async () => {
+      if (this.checking) return;
+      const text = input.value.trim();
+      if (!text) { this.recipeSay('Type a recipe you’d like to bake first!', 'bad'); input.focus(); return; }
+      this.checking = true;
+      check.disabled = true;
+      sfx.unlock(); sfx.click();
+      this.recipeSay('Chef Bun is reading your recipe…', 'wait');
+      const v = await checkRecipe(text);
+      this.checking = false;
+      check.disabled = false;
+      if (v.ok) {
+        game.set({ recipe: v.recipe });
+        this.startLabel.textContent = `Bake ${v.recipe.name}`;
+        this.recipeSay(`Yes, we can make it! ${v.message}`, 'ok');
+      } else {
+        game.set({ recipe: RECIPES.classicSponge });
+        this.startLabel.textContent = 'Start Baking';
+        this.recipeSay(`${v.message} Try a different recipe!`, 'bad');
+        input.select();
+      }
+    };
+    check.addEventListener('click', () => void run());
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void run(); });
+    // Editing after an answer means the old verdict no longer applies.
+    input.addEventListener('input', () => {
+      if (game.state.recipe.id !== RECIPES.classicSponge.id) {
+        game.set({ recipe: RECIPES.classicSponge });
+        this.startLabel.textContent = 'Start Baking';
+      }
+      this.recipeSay('', 'ok');
+    });
+    return el('div', { class: 'recipe-pick' },
+      el('div', { class: 'control-head' }, 'What do you want to bake?'),
+      el('div', { class: 'recipe-row' }, input, check),
+      this.recipeStatus);
+  }
+
+  private recipeSay(text: string, tone: 'ok' | 'wait' | 'bad') {
+    if (text && tone !== 'wait') { if (tone === 'ok') sfx.correct(); else sfx.wrong(); }
+    this.recipeStatus.textContent = text;
+    this.recipeStatus.dataset.tone = tone;
   }
 
   private controlCard(mode: ControlMode, title: string, desc: string, icon: string) {
@@ -149,23 +203,23 @@ export class LandingScene implements Scene {
 
     if (mode === 'mouse') {
       await this.app.input.setMode('mouse');
-      this.status('Click & drag ingredients into your cart.', 'ok');
+      this.status('', 'ok');
       return;
     }
     // Don't pop a camera prompt on page load — only after a deliberate click.
     if (!user && this.app.input.tracker.status !== 'ready') {
-      this.status('Click “Hand magic” to turn on your camera.', 'wait');
+      this.status('', 'ok');
       return;
     }
-    this.status('Waking up the camera… allow access when your browser asks.', 'wait');
+    this.status('Starting camera…', 'wait');
     try {
       await this.app.input.setMode('hand');
-      this.status('Camera on! Hover the Start button and pinch to press it.', 'ok');
+      this.status('Camera on! Pinch Start.', 'ok');
     } catch (e) {
       const msg = e instanceof Error && /denied|NotAllowed/i.test(e.name + e.message)
-        ? 'Camera access was blocked'
-        : 'Couldn’t start the camera';
-      this.status(`${msg} — switched to mouse controls.`, 'bad');
+        ? 'Camera blocked'
+        : 'Camera failed';
+      this.status(`${msg} — using mouse.`, 'bad');
       this.mode = 'mouse';
       for (const m of ['hand', 'mouse'] as const) this.cards[m].classList.toggle('selected', m === 'mouse');
       game.set({ controlMode: 'mouse' });
@@ -174,12 +228,13 @@ export class LandingScene implements Scene {
   }
 
   private status(text: string, tone: 'ok' | 'wait' | 'bad') {
+    if (text && text !== this.statusEl.textContent && tone !== 'wait') { if (tone === 'ok') sfx.correct(); else sfx.wrong(); }
     this.statusEl.textContent = text;
     this.statusEl.dataset.tone = tone;
   }
 
   private start() {
-    if (this.starting) return;
+    if (this.starting || this.checking) return;
     this.starting = true;
     sfx.unlock();
     sfx.click();

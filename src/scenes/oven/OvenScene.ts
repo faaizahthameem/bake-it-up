@@ -99,6 +99,7 @@ export class OvenScene implements Scene {
 
   // ================================================================= lifecycle
   mount(host: HTMLElement) {
+    sfx.music('stage');
     this.root = el('div', { class: 'oven-stage' });
     this.fc = createFitCanvas('game-canvas');
     this.root.append(this.fc.canvas);

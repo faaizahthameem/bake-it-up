@@ -88,6 +88,7 @@ export class DecorateScene implements Scene {
 
   // ================================================================= lifecycle
   mount(host: HTMLElement) {
+    sfx.music('stage');
     this.root = el('div', { class: 'decorate' });
     this.fc = createFitCanvas('game-canvas');
     this.root.append(this.fc.canvas);

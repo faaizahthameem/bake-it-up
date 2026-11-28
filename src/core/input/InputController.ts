@@ -1,6 +1,7 @@
 import { HandTracker } from './HandTracker';
 import { OneEuro, clamp, damp, dist } from '../math';
 import type { ControlMode } from '../GameState';
+import { sfx } from '../audio';
 
 export type InputSource = 'mouse' | 'touch' | 'hand';
 export type CursorHint = 'idle' | 'hover' | 'grab' | 'drop';
@@ -265,6 +266,7 @@ export class InputController {
     if (el !== this.domHover) {
       this.domHover?.classList.remove('hand-hover');
       el?.classList.add('hand-hover');
+      if (el) sfx.hover();
       this.domHover = el;
     }
     if (el) {

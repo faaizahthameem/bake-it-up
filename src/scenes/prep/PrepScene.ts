@@ -122,6 +122,7 @@ export class PrepScene implements Scene {
 
   // ================================================================= lifecycle
   mount(host: HTMLElement) {
+    sfx.music('stage');
     const recipe = game.state.recipe;
     this.steps = recipe.prepSteps;
     this.root = el('div', { class: 'prep' });
@@ -442,7 +443,7 @@ export class PrepScene implements Scene {
     else {
       sfx.correct();
       this.setMood('cheer', 1);
-      this.guide.say(n === 1 ? 'Perfect crack! Two more to go.' : 'Lovely — one more egg!', { title: `Egg ${n} of ${st.amount}`, tone: 'good', mood: 'cheer', ms: 3500 });
+      this.guide.say(st.amount - n === 1 ? 'Lovely — one more egg!' : `Perfect crack! ${st.amount - n} more to go.`, { title: `Egg ${n} of ${st.amount}`, tone: 'good', mood: 'cheer', ms: 3500 });
     }
     this.refresh();
   }
