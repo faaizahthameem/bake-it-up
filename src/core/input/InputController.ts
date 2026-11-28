@@ -14,17 +14,8 @@ const PINCHABLE = 'button:not(:disabled), [data-pinchable]';
 const UI_BLOCK = 'button, a, input, label, [data-pinchable], [data-ui]';
 
 // Pinch tuning (ratio = thumb–index distance / palm length)
-// Loose enough that a casual pinch counts; the gap between ON/OFF stops flicker.
-const PINCH_ON = 0.36;
-const PINCH_OFF = 0.52;
-/** Fingers closer than this (but not yet pinched) put the cursor in slow precision mode. */
-const PINCH_SLOW = 0.56;
-/** After a hand release, hold the cursor still this long so opening the fingers doesn't drag it. */
-const RELEASE_STEADY_MS = 180;
-/** Hand cursor snaps to a pinchable button this close (px) even if not exactly over it. */
-const DOM_REACH = 38;
-/** Dialog-like containers: while over one, only its buttons are candidates. */
-const MODAL = '.result-wrap, .rb-overlay, .leave-pop, .countdown, .photo-wrap';
+const PINCH_ON = 0.3;
+const PINCH_OFF = 0.46;
 const PINCH_ON_FRAMES = 2;
 const PINCH_OFF_FRAMES = 3;
 // Dropout tuning (ms)
@@ -69,11 +60,8 @@ export class InputController {
   hint: CursorHint = 'idle';
 
   private magnet: Magnet | null = null;
-  private fx = new OneEuro(0.75, 0.005);
-  private fy = new OneEuro(0.75, 0.005);
-  private steadyUntil = 0;
-  private lastF: { x: number; y: number } | null = null;
-  private domPressAt = { x: 0, y: 0 };
+  private fx = new OneEuro(1.0, 0.006);
+  private fy = new OneEuro(1.0, 0.006);
   private history: { t: number; x: number; y: number }[] = [];
   private pointerQueue: ('down' | 'up')[] = [];
   private pointerPos = { x: this.x, y: this.y, t: -1e9, type: 'mouse' as InputSource, inside: true };
@@ -179,27 +167,15 @@ export class InputController {
     }
     if (prevSource !== this.source) {
       if (this.down) this.release(false);
-      if (this.source === 'hand' && handRaw) { this.fx.reset(handRaw.x); this.fy.reset(handRaw.y); this.lastF = null; }
+      if (this.source === 'hand' && handRaw) { this.fx.reset(handRaw.x); this.fy.reset(handRaw.y); }
     }
 
     // --- Position + buttons -------------------------------------------------
     let wantDown = this.down;
     if (this.source === 'hand') {
       if (handRaw) {
-        const fx = this.fx.filter(handRaw.x, dt), fy = this.fy.filter(handRaw.y, dt);
-        // Precision assist: as the fingers close for a pinch the cursor slows right down,
-        // so the pinch itself doesn't drag it off a small target. Dragging (pinched) and
-        // normal pointing move at full speed.
-        const ratio = this.tracker.latest?.pinchRatio ?? 1;
-        const closing = this.handDown ? 0 : clamp((PINCH_SLOW - ratio) / (PINCH_SLOW - PINCH_ON));
-        const steady = now < this.steadyUntil;
-        const gain = steady ? 0.1 : 1 - closing * 0.8;
-        // Scale the hand's movement (not the distance to it) so slow mode really is slow…
-        if (this.lastF) { this.x += (fx - this.lastF.x) * gain; this.y += (fy - this.lastF.y) * gain; }
-        else { this.x = fx; this.y = fy; }
-        this.lastF = { x: fx, y: fy };
-        // …then glide back onto the true hand position once the fingers relax.
-        if (closing < 0.05 && !steady) { this.x = damp(this.x, fx, 5, dt); this.y = damp(this.y, fy, 5, dt); }
+        this.x = this.fx.filter(handRaw.x, dt);
+        this.y = this.fy.filter(handRaw.y, dt);
       }
       this.visible = this.handPresent;
       if (this.handPresent) wantDown = this.handDown;
@@ -262,7 +238,7 @@ export class InputController {
 
     if (this.source === 'hand') {
       this.consumed = !!this.domHover;
-      if (this.domHover) { this.domPressed = this.domHover; this.domPressed.classList.add('hand-press'); this.domPressAt = { x: this.x, y: this.y }; }
+      if (this.domHover) { this.domPressed = this.domHover; this.domPressed.classList.add('hand-press'); }
     } else {
       this.consumed = this.pointerDownBlocked;
     }
@@ -273,15 +249,11 @@ export class InputController {
     this.justReleased = true;
     this.lostRelease = lost;
     this.handDown = false;
-    if (this.source === 'hand') this.steadyUntil = this.now + RELEASE_STEADY_MS;
     if (this.domPressed) {
       const el = this.domPressed;
       el.classList.remove('hand-press');
       this.domPressed = null;
-      // Opening the fingers wobbles the cursor, so a release still counts as a click
-      // unless the hand clearly moved away from the button.
-      const stayed = el === this.domHover || dist(this.x, this.y, this.domPressAt.x, this.domPressAt.y) < 90;
-      if (!lost && stayed && el.isConnected && !(el as HTMLButtonElement).disabled) (el as HTMLElement).click();
+      if (!lost && el === this.domHover && el.isConnected) (el as HTMLElement).click();
     }
   }
 
@@ -290,10 +262,6 @@ export class InputController {
     if (this.visible) {
       const hit = document.elementFromPoint(this.x, this.y);
       el = hit?.closest(PINCHABLE) ?? null;
-      // Keep hovering the button you're pressing even if the pinch nudged the cursor.
-      if (!el && this.domPressed?.isConnected) el = this.domPressed;
-      // Inside a dialog only its own buttons count; elsewhere any visible button nearby.
-      if (!el) el = this.nearestPinchable(this.x, this.y, hit?.closest(MODAL) ?? undefined);
     }
     if (el !== this.domHover) {
       this.domHover?.classList.remove('hand-hover');
@@ -306,24 +274,6 @@ export class InputController {
       this.setMagnet(r.left + r.width / 2, r.top + r.height / 2, r.width < 260 ? 0.35 : 0.12);
       this.hint = 'hover';
     }
-  }
-
-  /** Closest visible, top-most pinchable control within DOM_REACH px (small buttons are hard to hit by hand). */
-  private nearestPinchable(x: number, y: number, within?: Element): Element | null {
-    let best: Element | null = null, bd = DOM_REACH;
-    const scope = within ?? document;
-    for (const el of scope.querySelectorAll(PINCHABLE)) {
-      const r = el.getBoundingClientRect();
-      if (!r.width || !r.height) continue;
-      const dx = Math.max(r.left - x, 0, x - r.right), dy = Math.max(r.top - y, 0, y - r.bottom);
-      const d = Math.hypot(dx, dy);
-      if (d >= bd) continue;
-      // must actually be visible (not hidden under a dialog or overlay)
-      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      if (top?.closest(PINCHABLE) !== el) continue;
-      bd = d; best = el;
-    }
-    return best;
   }
 
   private clearDomHover() {

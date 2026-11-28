@@ -17,17 +17,12 @@ export class Picker<T> {
 
   /** Best candidate near (px, py), or null. */
   find(px: number, py: number, cands: Candidate<T>[]): T | null {
-    // Forgiving targets for every input: an invisible margin around each object,
-    // a "reach" within which the nearest object still counts, and a minimum size
-    // so small things (knobs, handles, toppings) aren't fiddly.
-    const src = this.input.source;
-    const pad = src === 'hand' ? 30 : src === 'touch' ? 20 : 12;
-    const reach = src === 'hand' ? 84 : src === 'touch' ? 40 : 24;
-    const minHalf = src === 'hand' ? 34 : src === 'touch' ? 28 : 20;
+    const hand = this.input.usingHand;
+    const pad = hand ? 24 : 4;
+    const reach = hand ? 64 : 0;
     let best: T | null = null;
     let bestScore = Infinity;
-    for (const { item, box: raw, bonus = 0 } of cands) {
-      const b = { ...raw, hw: Math.max(raw.hw, minHalf), hh: Math.max(raw.hh, minHalf) };
+    for (const { item, box: b, bonus = 0 } of cands) {
       const dx = Math.abs(px - b.cx), dy = Math.abs(py - b.cy);
       let score: number;
       if (dx < b.hw + pad && dy < b.hh + pad) score = Math.hypot(dx / (b.hw + 1), dy / (b.hh + 1));
