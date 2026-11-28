@@ -2,6 +2,7 @@ import { renderToCanvas } from '../core/canvas';
 import type { IngredientId } from '../data/ingredients';
 import { INGREDIENT_ART, drawIngredient } from './ingredients';
 import { drawMascot, drawCupcake, drawStrawberry, drawCookie, drawDonut, drawWhisk } from './props';
+import { drawSpatula, drawBatterIcon } from './mixing';
 import type { Mood } from './style';
 
 /**
@@ -28,13 +29,15 @@ export function mascotSprite(mood: Mood = 'happy'): string {
   return sprite(`mascot:${mood}`, 150, 170, (ctx) => { ctx.translate(75, 166); drawMascot(ctx, mood, 0, 0); });
 }
 
-export type DecorId = 'cupcake' | 'strawberry' | 'cookie' | 'donut' | 'whisk';
+export type DecorId = 'cupcake' | 'strawberry' | 'cookie' | 'donut' | 'whisk' | 'spatula' | 'batter';
 const DECOR: Record<DecorId, { w: number; h: number; draw: (ctx: CanvasRenderingContext2D) => void }> = {
   cupcake: { w: 96, h: 124, draw: drawCupcake },
   strawberry: { w: 80, h: 80, draw: drawStrawberry },
   cookie: { w: 80, h: 80, draw: drawCookie },
   donut: { w: 92, h: 76, draw: drawDonut },
   whisk: { w: 70, h: 124, draw: drawWhisk },
+  spatula: { w: 64, h: 130, draw: drawSpatula },
+  batter: { w: 120, h: 96, draw: drawBatterIcon },
 };
 
 export function decorSprite(id: DecorId): string {

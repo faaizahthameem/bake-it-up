@@ -8,7 +8,7 @@ import { palette } from '../../core/palette';
 import { clamp, damp, ease, lerp, Spring } from '../../core/math';
 import { Picker, beginCarry, followCursor, type Candidate } from '../../core/interaction';
 import { drawIngredient, INGREDIENT_ART } from '../../art/ingredients';
-import { ingredientSprite } from '../../art/sprites';
+import { ingredientSprite, decorSprite } from '../../art/sprites';
 import { blinkAmount, inkStroke, type Mood } from '../../art/style';
 import {
   BOWL, SCALE_H, drawBowlBack, drawBowlContents, drawBowlFront, drawCarton, drawCheckBadge, drawCounter,
@@ -173,6 +173,14 @@ export class PrepScene implements Scene {
     if (this.app.manager.transitioning) return;
     sfx.click();
     void this.app.manager.go('landing', { kicker: 'See you soon', title: 'Back to the bakery' });
+  }
+
+  private next() {
+    sfx.click();
+    void this.app.manager.go('mixing', {
+      kicker: 'Stage 3 of 4', title: 'Circular Mixing', subtitle: 'Stir it into a silky batter',
+      icons: [decorSprite('whisk'), decorSprite('batter'), decorSprite('spatula')],
+    });
   }
 
   private replay() {
@@ -525,7 +533,7 @@ export class PrepScene implements Scene {
         img: ingredientSprite(s.id, 'cheer'), name: INGREDIENTS[s.id].name,
         caption: s.action === 'crack' ? `× ${this.amounts[s.id]}` : `${Math.round(this.amounts[s.id] ?? 0)} g`,
       })),
-      next: { label: 'Next: Circular Mixing', sub: 'Coming soon' },
+      next: { label: 'Next: Circular Mixing', sub: 'Whisk it up', onClick: () => this.next() },
       onReplay: () => this.replay(), onHome: () => this.goHome(),
     }), 1500);
   }

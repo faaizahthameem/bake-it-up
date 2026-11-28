@@ -17,6 +17,8 @@ interface StateShape {
   pantry: IngredientId[];
   /** What went into the mixing bowl during prep (handed to the mixing stage). */
   bowl: { id: IngredientId; amount: number }[];
+  /** Batter quality from mixing (handed to the oven stage). */
+  batter: { air: number; toughness: number } | null;
   results: Partial<Record<StageId, StageResult>>;
   muted: boolean;
 }
@@ -30,6 +32,7 @@ class GameStore {
     recipe: RECIPES.classicSponge,
     pantry: [],
     bowl: [],
+    batter: null,
     results: {},
     muted: false,
   };

@@ -75,13 +75,13 @@ export class LandingScene implements Scene {
     const steps: [string, string, boolean][] = [
       ['Shop', ingredientSprite('flour'), true],
       ['Prep', ingredientSprite('eggs'), true],
-      ['Mix', decorSprite('whisk'), false],
+      ['Mix', decorSprite('whisk'), true],
       ['Bake', decorSprite('cupcake'), false],
     ];
     steps.forEach(([name, src, open], i) => {
       journey.append(el('li', { class: open ? 'open' : 'soon' },
         el('span', { class: 'j-icon' }, el('img', { src, alt: '' })),
-        el('span', { class: 'j-text' }, el('b', {}, `${i + 1}. ${name}`), el('small', {}, open ? (i === 0 ? 'Play now' : 'After shopping') : 'Coming soon'))));
+        el('span', { class: 'j-text' }, el('b', {}, `${i + 1}. ${name}`), el('small', {}, open ? ['Play now', 'After shopping', 'After prep'][i] : 'Coming soon'))));
     });
 
     this.cards.hand = this.controlCard('hand', 'Hand magic', 'Use your webcam — pinch fingers to grab, open to drop.', handIcon());

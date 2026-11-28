@@ -11,7 +11,8 @@ export interface StageHudOpts {
   title: string;
   undoLabel?: string;
   onHome(): void;
-  onUndo(): void;
+  /** Omit for stages without an undo action. */
+  onUndo?(): void;
 }
 
 export interface ResultOpts {
@@ -41,7 +42,8 @@ export class StageHud {
     this.timer = el('span', {}, '0:00');
     this.undo = el('button', { class: 'undo-btn', type: 'button', 'aria-label': 'Undo', html: `${ICON_UNDO}<span>${o.undoLabel ?? 'Undo'}</span>` });
     this.undo.disabled = true;
-    this.undo.addEventListener('click', () => o.onUndo());
+    this.undo.addEventListener('click', () => o.onUndo?.());
+    this.undo.hidden = !o.onUndo;
     this.coach = el('div', { class: 'coach', 'aria-live': 'polite' });
     this.root = el('div', { class: 'stage-hud' },
       el('div', { class: 'hud-top-left' }, home,
