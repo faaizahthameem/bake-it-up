@@ -287,7 +287,7 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
 }
 
 /* ================================================================ GROCERY */
-.grocery, .prep, .mixing { position: absolute; inset: 0; background: var(--cream); }
+.grocery, .prep, .mixing, .oven-stage { position: absolute; inset: 0; background: var(--cream); }
 .sl-item.active { border: 2.5px solid var(--pink-deep); background: var(--pink-light); animation: active-pulse 1.6s ease-in-out infinite; }
 .sl-item.done.active { animation: none; }
 .btn-next.ready {

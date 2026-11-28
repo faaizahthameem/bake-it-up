@@ -74,6 +74,19 @@ class Sfx {
   }
   /** Very soft tick while pouring, pitched by how full the measure is. */
   tick(progress: number) { this.play([{ f: 900 + progress * 700, t: 0, d: 0.035, g: 0.05, type: 'triangle' }]); }
+  ding() {
+    this.play([
+      { f: 1568, t: 0, d: 0.9, g: 0.32, type: 'sine' },
+      { f: 3136, t: 0, d: 0.5, g: 0.06, type: 'sine' },
+    ]);
+  }
+  alarm() {
+    this.play([
+      { f: 2093, t: 0, d: 0.12, g: 0.16, type: 'square' },
+      { f: 2093, t: 0.2, d: 0.12, g: 0.16, type: 'square' },
+    ]);
+  }
+  click2() { this.play([{ f: 1400, t: 0, d: 0.02, g: 0.12, type: 'square' }]); }
   undo() { this.play([{ f: 880, t: 0, d: 0.16, g: 0.25, type: 'triangle', slide: 0.5 }]); }
   whoosh() { this.play([{ f: 180, t: 0, d: 0.45, g: 0.18, type: 'sawtooth', slide: 4 }]); }
   fanfare() {

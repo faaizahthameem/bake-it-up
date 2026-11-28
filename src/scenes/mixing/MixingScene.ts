@@ -169,6 +169,14 @@ export class MixingScene implements Scene {
     void this.app.manager.go('landing', { kicker: 'See you soon', title: 'Back to the bakery' });
   }
 
+  private next() {
+    sfx.click();
+    void this.app.manager.go('oven', {
+      kicker: 'Stage 4 of 4', title: 'Oven Baking', subtitle: 'Bake it golden',
+      icons: [decorSprite('oven'), decorSprite('tin'), decorSprite('tinBaked')],
+    });
+  }
+
   private replay() {
     sfx.click();
     void this.app.manager.go('mixing', { kicker: 'Stage 3 of 4', title: 'Circular Mixing', subtitle: 'Round two — silky smooth this time!' });
@@ -435,7 +443,7 @@ export class MixingScene implements Scene {
         { img: decorSprite('spatula'), name: 'Fold', caption: 'Streak-free' },
         { img: decorSprite('batter'), name: 'Batter', caption: tex },
       ],
-      next: { label: 'Next: Oven Baking', sub: 'Coming soon' },
+      next: { label: 'Next: Oven Baking', sub: 'Into the oven!', onClick: () => this.next() },
       onReplay: () => this.replay(), onHome: () => this.goHome(),
     }), 1500);
   }

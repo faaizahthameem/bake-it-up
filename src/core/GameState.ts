@@ -19,6 +19,8 @@ interface StateShape {
   bowl: { id: IngredientId; amount: number }[];
   /** Batter quality from mixing (handed to the oven stage). */
   batter: { air: number; toughness: number } | null;
+  /** The finished bake. */
+  cake: { doneness: string; sank: boolean } | null;
   results: Partial<Record<StageId, StageResult>>;
   muted: boolean;
 }
@@ -33,6 +35,7 @@ class GameStore {
     pantry: [],
     bowl: [],
     batter: null,
+    cake: null,
     results: {},
     muted: false,
   };
@@ -44,6 +47,11 @@ class GameStore {
     this.s = { ...this.s, ...patch };
     const changed = Object.keys(patch) as (keyof StateShape)[];
     this.listeners.forEach((l) => l(this.s, changed));
+  }
+
+  /** Fresh run from the grocery store, keeping settings like control mode and sound. */
+  resetRun() {
+    this.set({ pantry: [], bowl: [], batter: null, cake: null, results: {} });
   }
 
   subscribe(l: Listener) { this.listeners.add(l); return () => this.listeners.delete(l); }

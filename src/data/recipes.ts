@@ -27,6 +27,8 @@ export interface Recipe {
   distractors: IngredientId[];
   /** Ordered bowl-prep steps (creaming method). */
   prepSteps: PrepStep[];
+  /** Oven settings. Minutes are real baking minutes (the game clock is sped up). */
+  bake: { temp: number; tempTol: number; done: [number, number]; dry: number; earliestPeek: number };
 }
 
 export const RECIPES = {
@@ -36,6 +38,7 @@ export const RECIPES = {
     blurb: 'A light, golden, bouncy sponge — the perfect first bake.',
     shoppingList: ['flour', 'sugar', 'eggs', 'butter'],
     distractors: ['salt', 'hotSauce', 'vinegar'],
+    bake: { temp: 180, tempTol: 10, done: [21, 27], dry: 32, earliestPeek: 14 },
     prepSteps: [
       {
         id: 'butter', action: 'place', amount: 175, display: '175 g',
