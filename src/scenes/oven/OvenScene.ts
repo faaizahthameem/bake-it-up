@@ -140,9 +140,12 @@ export class OvenScene implements Scene {
     void this.app.manager.go('landing', { kicker: 'See you soon', title: 'Back to the bakery' });
   }
 
-  private replay() {
+  private decorate() {
     sfx.click();
-    void this.app.manager.go('oven', { kicker: 'Stage 4 of 4', title: 'Oven Baking', subtitle: 'Round two — golden perfection!' });
+    void this.app.manager.go('decorate', {
+      kicker: 'Bonus stage', title: 'Decorate!', subtitle: 'Make it yours — anything goes',
+      icons: [decorSprite('strawberry'), decorSprite('cupcake'), decorSprite('donut')],
+    });
   }
 
   private bakeAgain() {
@@ -404,8 +407,8 @@ export class OvenScene implements Scene {
         img, name,
         caption: res[id] ? '★'.repeat(res[id]!.stars) + '☆'.repeat(3 - res[id]!.stars) : 'skipped',
       })),
-      next: { label: 'Bake again', sub: 'Start a fresh run', onClick: () => this.bakeAgain() },
-      onReplay: () => this.replay(), onHome: () => this.goHome(),
+      next: { label: 'Decorate your cake!', sub: 'Bonus stage', onClick: () => this.decorate() },
+      onReplay: () => this.bakeAgain(), onHome: () => this.goHome(),
     }), 2600);
   }
 
