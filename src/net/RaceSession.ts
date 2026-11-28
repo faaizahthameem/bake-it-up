@@ -1,6 +1,15 @@
 import { PeerTransport, TransportError, type Msg } from './PeerTransport';
 import { palette } from '../core/palette';
 import type { StageId, StageResult } from '../core/GameState';
+import { RECIPES, registerRecipeIngredients, type Recipe } from '../data/recipes';
+
+/** Light sanity check on a recipe received over the network. */
+function validRecipe(r: unknown): r is Recipe {
+  const x = r as Recipe;
+  return !!x && typeof x.name === 'string' && Array.isArray(x.prepSteps) && x.prepSteps.length > 0 && x.prepSteps.length <= 8
+    && Array.isArray(x.shoppingList) && Array.isArray(x.distractors) && !!x.bake && Array.isArray(x.bake.done)
+    && x.prepSteps.every((s) => typeof s.id === 'string' && typeof s.amount === 'number' && ['place', 'pour', 'crack'].includes(s.action));
+}
 
 /** The four racing stages, in order. Decorate is an optional show-off afterwards. */
 export const RACE_STAGES = ['grocery', 'prep', 'mixing', 'oven'] as const;
@@ -61,6 +70,8 @@ class RaceSession {
   pendingJoin = '';
   name = randomName();
   color: string = PLAYER_COLORS[0];
+  /** What everyone in the room bakes — chosen by the host. */
+  recipe: Recipe = RECIPES.classicSponge;
 
   private t: PeerTransport | null = null;
   private listeners = new Set<Listener>();
@@ -154,9 +165,22 @@ class RaceSession {
     return this.isHost && this.phase === 'lobby' && ps.length >= 2 && ps.every((p) => p.ready);
   }
 
+  /** Host only: choose the recipe for the whole room. Guests must ready up again. */
+  setRecipe(r: Recipe) {
+    if (!this.isHost || this.phase !== 'lobby') return;
+    this.recipe = r;
+    for (const p of this.players.values()) if (p.id !== this.meId) p.ready = false;
+    this.broadcastRoom();
+  }
+
+  private takeRecipe(r: unknown) {
+    if (!validRecipe(r)) return;
+    try { registerRecipeIngredients(r); this.recipe = r; } catch { /* keep the previous recipe */ }
+  }
+
   startRace() {
     if (!this.canStart()) return;
-    this.t!.broadcast({ t: 'start' });
+    this.t!.broadcast({ t: 'start', recipe: this.recipe });
     this.beginCountdown();
   }
 
@@ -203,6 +227,7 @@ class RaceSession {
     this.t?.destroy();
     this.t = null;
     this.phase = 'idle'; this.role = null; this.code = ''; this.players.clear(); this.raceStart = 0;
+    this.recipe = RECIPES.classicSponge;
     this.changed();
   }
 
@@ -341,11 +366,12 @@ class RaceSession {
           incoming.set(p.id, p.id === this.meId && me ? { ...p, stage: me.stage, frac: me.frac, status: me.status, photo: me.photo } : { ...p, photo: prev?.photo });
         }
         this.players = incoming;
+        if (m.recipe) this.takeRecipe(m.recipe);
         this.changed();
         break;
       }
       case 'reject': this.closeWith(String(m.reason)); break;
-      case 'start': this.beginCountdown(); break;
+      case 'start': if (m.recipe) this.takeRecipe(m.recipe); this.beginCountdown(); break;
       case 'rematch': this.toLobby(); break;
       default: {
         const p = this.players.get(String(m.from));
@@ -377,7 +403,7 @@ class RaceSession {
 
   private broadcastRoom() {
     const players = [...this.players.values()].map(({ photo: _photo, ...rest }) => rest);
-    this.t?.broadcast({ t: 'room', players, phase: this.phase });
+    this.t?.broadcast({ t: 'room', players, phase: this.phase, recipe: this.recipe });
     this.changed();
   }
 

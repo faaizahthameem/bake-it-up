@@ -770,3 +770,22 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+/* Recipe chips (landing + lobby) */
+.recipe-preview { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.recipe-preview:empty { display: none; }
+.recipe-chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 4px; border-radius: 999px;
+  font-weight: 800; font-size: 13px; color: var(--ink);
+  background: var(--white); border: 2px solid var(--ink);
+}
+.recipe-chip img { width: 26px; height: 26px; object-fit: contain; }
+
+/* Lobby: what the room is baking */
+.room-recipe-wrap { display: grid; gap: 12px; margin: 14px 0 4px; }
+.room-recipe-wrap .recipe-pick { margin-top: 0; max-width: none; }
+.room-recipe { margin: 14px 0 4px; padding: 12px 14px; border-radius: var(--radius); background: var(--cream); border: 3px solid var(--ink); }
+.room-recipe-wrap .room-recipe { margin: 0; }
+.room-recipe-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.room-recipe-head small { font-weight: 800; color: var(--ink-soft); }
+.room-recipe-head b { font-family: var(--font-display); font-weight: 600; font-size: 20px; }

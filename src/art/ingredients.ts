@@ -1,6 +1,6 @@
 import { palette } from '../core/palette';
 import { rr, poly } from '../core/canvas';
-import type { IngredientId } from '../data/ingredients';
+import { INGREDIENTS, type IngredientId, type CustomIngredient } from '../data/ingredients';
 import { shape, face, sparkle, label, inkStroke, blinkAmount, type ArtOpts, type Mood } from './style';
 
 /**
@@ -267,6 +267,129 @@ export const INGREDIENT_ART: Record<IngredientId, IngredientArt> = {
   flour, sugar, eggs, butter, salt, hotSauce, vinegar,
 };
 
+// ------------------------------------------------------------------ Custom (player-requested)
+/** Lighten (+) or darken (-) a #rrggbb colour. */
+export function tint(hex: string, amt: number) {
+  const n = /^#[0-9a-f]{6}$/i.test(hex) ? parseInt(hex.slice(1), 16) : 0xd9b38c;
+  const ch = (sh: number) => {
+    const v = (n >> sh) & 255;
+    return Math.round(amt >= 0 ? v + (255 - v) * amt : v * (1 + amt));
+  };
+  return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
+}
+
+/** Fit a name onto a label of the given width. */
+function fitLabel(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, maxW: number, color: string) {
+  const t = text.toUpperCase();
+  let size = 12;
+  ctx.font = `800 ${size}px Fredoka, Nunito, sans-serif`;
+  const w = ctx.measureText(t).width;
+  if (w > maxW) size = Math.max(6, size * (maxW / w));
+  label(ctx, t, x, y, size, color, 800);
+}
+
+function customArt(c: CustomIngredient): IngredientArt {
+  const col = c.color, deep = tint(c.color, -0.35), light = tint(c.color, 0.55);
+  if (c.kind === 'liquid') {
+    return {
+      w: 58, h: 124, mood: 'happy',
+      draw(ctx, o) {
+        const bottle = () => {
+          ctx.beginPath();
+          ctx.moveTo(-8, -108); ctx.lineTo(-8, -90);
+          ctx.quadraticCurveTo(-23, -82, -23, -64);
+          ctx.lineTo(-23, -8); ctx.quadraticCurveTo(-23, 0, -14, 0);
+          ctx.lineTo(14, 0); ctx.quadraticCurveTo(23, 0, 23, -8);
+          ctx.lineTo(23, -64); ctx.quadraticCurveTo(23, -82, 8, -90);
+          ctx.lineTo(8, -108); ctx.closePath();
+        };
+        bottle(); ctx.fillStyle = 'rgba(236, 248, 252, 0.92)'; ctx.fill();
+        ctx.save(); bottle(); ctx.clip();
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        const lv = -70;
+        ctx.moveTo(-30, 10); ctx.lineTo(-30, lv);
+        for (let x = -30; x <= 30; x += 6) ctx.lineTo(x, lv + Math.sin(x * 0.3 + o.t * 4) * 1.6);
+        ctx.lineTo(30, 10); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(90,58,46,0.12)'; ctx.fillRect(9, -120, 30, 140);
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.beginPath(); ctx.roundRect(-17, -80, 4.5, 64, 2.2); ctx.fill();
+        ctx.restore();
+        bottle(); inkStroke(ctx);
+        shape(ctx, () => rr(ctx, -10, -121, 20, 15, 4), deep, { shadeX: 4, line: 2.6 });
+        shape(ctx, () => rr(ctx, -20, -58, 40, 22, 5), palette.cream, { line: 2.2 });
+        fitLabel(ctx, c.name, 0, -47, 34, deep);
+        face(ctx, 0, -20, 0.72, o.mood, o.blink);
+      },
+    };
+  }
+  if (c.kind === 'chunks') {
+    return {
+      w: 84, h: 108, mood: 'happy',
+      draw(ctx, o) {
+        const bag = () => {
+          ctx.beginPath();
+          ctx.moveTo(-34, -4);
+          ctx.quadraticCurveTo(-40, -50, -32, -88);
+          ctx.lineTo(32, -88);
+          ctx.quadraticCurveTo(40, -50, 34, -4);
+          ctx.quadraticCurveTo(0, 5, -34, -4);
+          ctx.closePath();
+        };
+        shape(ctx, bag, light, { shadeX: 14, hi: [-28, -80, 6, 50] });
+        shape(ctx, () => rr(ctx, -35, -98, 70, 13, 4), deep, { line: 2.6 });
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+        for (let x = -30; x <= 30; x += 6) { ctx.beginPath(); ctx.moveTo(x, -96); ctx.lineTo(x, -87); ctx.stroke(); }
+        shape(ctx, () => { ctx.beginPath(); ctx.ellipse(0, -60, 22, 15, 0, 0, Math.PI * 2); }, palette.white, { line: 2.4 });
+        ctx.fillStyle = col;
+        for (const [x, y, r] of [[-11, -63, 4], [-2, -56, 4.5], [8, -64, 4], [12, -55, 3.5], [-12, -54, 3.2], [2, -68, 3.5]] as const) {
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+        }
+        shape(ctx, () => rr(ctx, -28, -42, 56, 16, 6), palette.white, { line: 2.2 });
+        fitLabel(ctx, c.name, 0, -33.5, 48, deep);
+        face(ctx, 0, -15, 0.75, o.mood, o.blink);
+      },
+    };
+  }
+  // powder in a jar
+  return {
+    w: 76, h: 104, mood: 'happy',
+    draw(ctx, o) {
+      const jar = () => rr(ctx, -30, -82, 60, 82, 12);
+      jar(); ctx.fillStyle = 'rgba(236, 248, 252, 0.92)'; ctx.fill();
+      ctx.save(); jar(); ctx.clip();
+      ctx.fillStyle = col;
+      ctx.beginPath(); ctx.moveTo(-40, 4); ctx.lineTo(-40, -58);
+      ctx.quadraticCurveTo(-15, -66, 0, -60); ctx.quadraticCurveTo(18, -54, 40, -62);
+      ctx.lineTo(40, 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(90,58,46,0.12)'; ctx.fillRect(14, -90, 30, 100);
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.beginPath(); ctx.roundRect(-24, -74, 4.5, 56, 2.2); ctx.fill();
+      ctx.restore();
+      jar(); inkStroke(ctx);
+      shape(ctx, () => rr(ctx, -33, -96, 66, 17, 6), deep, { shadeX: 14, line: 2.6 });
+      shape(ctx, () => rr(ctx, -26, -50, 52, 20, 6), palette.white, { line: 2.2 });
+      fitLabel(ctx, c.name, 0, -40, 44, deep);
+      face(ctx, 0, -17, 0.75, o.mood, o.blink);
+    },
+  };
+}
+
+const customCache = new Map<string, IngredientArt>();
+/** Art for any ingredient, including player-requested ones (drawn from their kind + colour). */
+export function ingredientArt(id: IngredientId): IngredientArt {
+  const core = (INGREDIENT_ART as Partial<Record<IngredientId, IngredientArt>>)[id];
+  if (core) return core;
+  const c = INGREDIENTS[id]?.custom;
+  const key = c ? `${c.id}|${c.kind}|${c.color}|${c.name}` : id;
+  let art = customCache.get(key);
+  if (!art) {
+    art = customArt(c ?? { id: id as CustomIngredient['id'], name: '?', kind: 'powder', color: '#D9B38C' });
+    customCache.set(key, art);
+  }
+  return art;
+}
+
 /** Draws an ingredient with its bottom-centre at (x, y). */
 export function drawIngredient(
   ctx: CanvasRenderingContext2D,
@@ -276,7 +399,7 @@ export function drawIngredient(
   scale = 1,
   opts: ArtOpts & { seed?: number; rot?: number; squash?: number } = {},
 ) {
-  const art = INGREDIENT_ART[id];
+  const art = ingredientArt(id);
   const t = opts.t ?? 0;
   ctx.save();
   ctx.translate(x, y);

@@ -1,9 +1,12 @@
 import { renderToCanvas } from '../core/canvas';
 import type { IngredientId } from '../data/ingredients';
-import { INGREDIENT_ART, drawIngredient } from './ingredients';
+import { ingredientArt, drawIngredient } from './ingredients';
+import { INGREDIENTS } from '../data/ingredients';
 import { drawMascot, drawCupcake, drawStrawberry, drawCookie, drawDonut, drawWhisk } from './props';
 import { drawSpatula, drawBatterIcon } from './mixing';
 import { drawOven, drawTin } from './oven';
+import { drawCake } from './decorate';
+import type { PanType } from '../data/recipes';
 import type { Mood } from './style';
 
 /**
@@ -21,16 +24,18 @@ export function sprite(key: string, w: number, h: number, draw: (ctx: CanvasRend
 }
 
 export function ingredientSprite(id: IngredientId, mood?: Mood): string {
-  const a = INGREDIENT_ART[id];
+  const a = ingredientArt(id);
   const w = a.w + 16, h = a.h + 18;
-  return sprite(`ing:${id}:${mood ?? ''}`, w, h, (ctx) => drawIngredient(ctx, id, w / 2, h - 6, 1, { t: 0.5, mood, blink: 0 }));
+  const c = INGREDIENTS[id]?.custom;
+  const look = c ? `:${c.kind}:${c.color}:${c.name}` : '';
+  return sprite(`ing:${id}${look}:${mood ?? ''}`, w, h, (ctx) => drawIngredient(ctx, id, w / 2, h - 6, 1, { t: 0.5, mood, blink: 0 }));
 }
 
 export function mascotSprite(mood: Mood = 'happy'): string {
   return sprite(`mascot:${mood}`, 150, 170, (ctx) => { ctx.translate(75, 166); drawMascot(ctx, mood, 0, 0); });
 }
 
-export type DecorId = 'cupcake' | 'strawberry' | 'cookie' | 'donut' | 'whisk' | 'spatula' | 'batter' | 'oven' | 'tin' | 'tinBaked';
+export type DecorId = 'cupcake' | 'strawberry' | 'cookie' | 'donut' | 'whisk' | 'spatula' | 'batter' | 'oven' | 'tin' | 'tinBaked' | 'muffinTin' | 'muffinTinBaked' | 'sheetPan' | 'sheetPanBaked' | 'cake';
 const DECOR: Record<DecorId, { w: number; h: number; draw: (ctx: CanvasRenderingContext2D) => void }> = {
   cupcake: { w: 96, h: 124, draw: drawCupcake },
   strawberry: { w: 80, h: 80, draw: drawStrawberry },
@@ -47,7 +52,24 @@ const DECOR: Record<DecorId, { w: number; h: number; draw: (ctx: CanvasRendering
   },
   tin: { w: 100, h: 70, draw: (ctx) => { ctx.scale(0.55, 0.55); drawTin(ctx, { rise: 0.1, bake: 0, sunk: false, mood: 'happy', blink: 0 }); } },
   tinBaked: { w: 100, h: 84, draw: (ctx) => { ctx.scale(0.55, 0.55); drawTin(ctx, { rise: 1, bake: 1, sunk: false, mood: 'cheer', blink: 0 }); } },
+  muffinTin: { w: 104, h: 64, draw: (ctx) => { ctx.scale(0.55, 0.55); drawTin(ctx, { rise: 0.1, bake: 0, sunk: false, mood: 'happy', blink: 0, pan: 'muffin' }); } },
+  sheetPan: { w: 116, h: 54, draw: (ctx) => { ctx.scale(0.55, 0.55); drawTin(ctx, { rise: 0, bake: 0, sunk: false, mood: 'happy', blink: 0, pan: 'sheet' }); } },
+  sheetPanBaked: { w: 116, h: 54, draw: (ctx) => { ctx.scale(0.55, 0.55); drawTin(ctx, { rise: 1, bake: 1, sunk: false, mood: 'cheer', blink: 0, pan: 'sheet', speckles: ['#5A3A2E'] }); } },
+  cake: { w: 100, h: 92, draw: (ctx) => { ctx.translate(0, -18); ctx.scale(0.36, 0.36); drawCake(ctx, { crust: '#F0BC5E', frosting: { color: '#F7B6C8', style: 'drip' }, frostAnim: 1, decos: [] }, 0); } },
+  muffinTinBaked: { w: 104, h: 74, draw: (ctx) => { ctx.scale(0.55, 0.55); drawTin(ctx, { rise: 1, bake: 1, sunk: false, mood: 'cheer', blink: 0, pan: 'muffin' }); } },
 };
+
+/** The pan icon for a recipe: muffin tray, baking sheet or round tin. */
+export function panSprite(pan: PanType | undefined, baked: boolean): string {
+  if (pan === 'muffin') return decorSprite(baked ? 'muffinTinBaked' : 'muffinTin');
+  if (pan === 'sheet') return decorSprite(baked ? 'sheetPanBaked' : 'sheetPan');
+  return decorSprite(baked ? 'tinBaked' : 'tin');
+}
+
+/** The finished dessert for a recipe: cupcake, cookie or cake. */
+export function dessertSprite(pan: PanType | undefined): string {
+  return decorSprite(pan === 'muffin' ? 'cupcake' : pan === 'sheet' ? 'cookie' : 'cake');
+}
 
 export function decorSprite(id: DecorId): string {
   const d = DECOR[id];

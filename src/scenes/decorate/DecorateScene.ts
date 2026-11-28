@@ -11,6 +11,7 @@ import {
   type CakeState, type Deco, type SprinkleType, type ToppingId,
 } from '../../art/decorate';
 import { crustColor } from '../../art/oven';
+import { recipeLook, tinted, blend, bakeOne } from '../../data/recipeLook';
 import { sprite, ingredientSprite } from '../../art/sprites';
 import { inkStroke, sparkle } from '../../art/style';
 import { Guide } from '../../ui/Guide';
@@ -66,6 +67,8 @@ export class DecorateScene implements Scene {
   private tipped = new Set<Tool>();
 
   private cake: CakeState;
+  /** "cupcake" / "cookie" / "cake". */
+  private one = 'cake';
   private history: string[] = [];
   private stroke: Extract<Deco, { kind: 'pipe' | 'sprinkles' }> | null = null;
   private strokeActive = false;
@@ -83,7 +86,14 @@ export class DecorateScene implements Scene {
   constructor(private app: App) {
     const d = game.state.cake?.doneness;
     const bake = d === 'Burnt' ? 1.38 : d === 'A little dry' ? 1.15 : 1;
-    this.cake = { crust: crustColor(bake), frosting: { color: null, style: 'full' }, frostAnim: 1, decos: [] };
+    const recipe = game.state.recipe;
+    const look = recipeLook(recipe);
+    const crust = look.tint ? blend(crustColor(bake), look.tint, look.strength * 0.85) : crustColor(bake);
+    this.cake = {
+      crust, frosting: { color: null, style: 'full' }, frostAnim: 1, decos: [],
+      pan: recipe.pan ?? 'round', sponge: tinted('#F7DDA8', look), speckles: look.speckles,
+    };
+    this.one = bakeOne(recipe);
   }
 
   // ================================================================= lifecycle
@@ -93,7 +103,7 @@ export class DecorateScene implements Scene {
     this.fc = createFitCanvas('game-canvas');
     this.root.append(this.fc.canvas);
     host.append(this.root);
-    this.hud = new StageHud(this.root, { stage: 5, badge: 'Bonus', title: 'Decorate your cake', timer: false, onHome: () => this.goHome() });
+    this.hud = new StageHud(this.root, { stage: 5, badge: 'Bonus', title: `Decorate your ${this.one}`, timer: false, onHome: () => this.goHome() });
     this.guide = new Guide(this.root);
     this.guide.root.classList.add('guide-top');
     this.buildTray();
@@ -105,7 +115,7 @@ export class DecorateScene implements Scene {
 
   onRevealed() {
     this.phase = 'edit';
-    this.guide.say('It’s your cake — decorate it however you like! Pick a tool from the tray. Press Finish when you’re ready for a photo.',
+    this.guide.say(`It’s your ${this.one} — decorate it however you like! Pick a tool from the tray. Press Finish when you’re ready for a photo.`,
       { title: 'Decorating time!', mood: 'cheer', ms: 8000 });
     this.tipped.add('frost');
   }
@@ -279,7 +289,7 @@ export class DecorateScene implements Scene {
     const input = this.app.input;
     if (!input.visible || input.overDom) { if (!input.down) this.endStroke(); return; }
     const { u, v } = this.toCake(input.x, input.y);
-    const inCake = onCake(u, v);
+    const inCake = onCake(u, v, this.cake.pan);
     if (inCake && this.tool !== 'frost') input.hint = 'hover';
 
     if (input.justPressed && !input.consumed) {
@@ -322,7 +332,7 @@ export class DecorateScene implements Scene {
           this.sprinkleAcc -= 1;
           const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * BRUSH;
           const su = u + Math.cos(a) * r, sv = v + Math.sin(a) * r * 0.8;
-          if (!onCake(su, sv)) continue;
+          if (!onCake(su, sv, this.cake.pan)) continue;
           this.stroke.items.push({ u: su, v: sv, rot: Math.random() * Math.PI, c: (Math.random() * 6) | 0, born: this.t });
           if (Math.random() < 0.15) sfx.tick(Math.random());
         }
@@ -486,7 +496,7 @@ export class DecorateScene implements Scene {
     const input = this.app.input;
     if (this.phase === 'edit' && input.visible && !input.overDom) {
       const { u, v } = this.toCake(input.x, input.y);
-      const inCake = onCake(u, v);
+      const inCake = onCake(u, v, this.cake.pan);
       ctx.save(); ctx.translate(this.cx, this.baseY); ctx.scale(k, k);
       if (this.tool === 'topping') {
         ctx.globalAlpha = inCake ? 0.7 : 0.3;

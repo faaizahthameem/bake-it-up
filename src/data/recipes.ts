@@ -1,6 +1,9 @@
-import type { IngredientId } from './ingredients';
+import { registerIngredient, type IngredientId, type CustomIngredient } from './ingredients';
 
 export type PrepAction = 'place' | 'pour' | 'crack';
+
+/** What the bake goes into: round cake tin, muffin tray (cupcakes) or baking sheet (cookies). */
+export type PanType = 'round' | 'muffin' | 'sheet';
 
 export interface PrepStep {
   id: IngredientId;
@@ -20,6 +23,10 @@ export interface PrepStep {
 export interface Recipe {
   id: string;
   name: string;
+  /** Round cake tin (default), muffin tray for cupcakes/muffins, baking sheet for cookies. */
+  pan?: PanType;
+  /** Definitions of any player-requested ingredients, so the recipe can be sent to other players. */
+  customs?: { c: CustomIngredient; role: string; fact: string }[];
   blurb: string;
   /** What must end up in the shopping cart. */
   shoppingList: IngredientId[];
@@ -63,3 +70,8 @@ export const RECIPES = {
     ],
   },
 } satisfies Record<string, Recipe>;
+
+/** Make sure every custom ingredient a recipe uses is registered (e.g. after receiving it from a host). */
+export function registerRecipeIngredients(r: Recipe) {
+  for (const x of r.customs ?? []) registerIngredient(x.c, x.role, x.fact);
+}

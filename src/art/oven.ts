@@ -2,6 +2,7 @@ import { palette } from '../core/palette';
 import { rr } from '../core/canvas';
 import { clamp, lerp } from '../core/math';
 import { shape, face, inkStroke, label, type Mood } from './style';
+import { blend } from '../data/recipeLook';
 
 /** Oven geometry, origin = floor, bottom-centre. */
 export const OVEN = {
@@ -20,7 +21,29 @@ function mix(a: string, b: string, t: number) {
   return `rgb(${pa.map((v, i) => Math.round(lerp(v, pb[i], clamp(t)))).join(',')})`;
 }
 
-export interface CakeLook { rise: number; bake: number; sunk: boolean; mood: Mood; blink: number }
+import type { PanType } from '../data/recipes';
+export type { PanType };
+export interface CakeLook {
+  rise: number; bake: number; sunk: boolean; mood: Mood; blink: number; pan?: PanType;
+  /** Recipe colouring (e.g. cocoa) blended into the crust, and visible mix-ins (chips, berries). */
+  tint?: { color: string; k: number } | null; speckles?: string[];
+}
+
+/** Crust colour for this cake, including any recipe tint. */
+function cakeColor(c: CakeLook) {
+  const base = crustColor(c.bake);
+  return c.tint ? blend(base, c.tint.color, c.tint.k * 0.85) : base;
+}
+
+/** Chips/berries dotted over a dome centred at (x, y). */
+function drawSpeckles(ctx: CanvasRenderingContext2D, colors: string[] | undefined, x: number, y: number, w: number, h: number) {
+  if (!colors?.length) return;
+  for (let i = 0; i < 9; i++) {
+    const a = i * 2.39, r = 0.25 + ((i * 0.37) % 0.7);
+    ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * w * r, y + Math.sin(a) * h * r * 0.6, 3.6, 2.8, a, 0, Math.PI * 2);
+    ctx.fillStyle = colors[i % colors.length]; ctx.fill(); inkStroke(ctx, 1.2);
+  }
+}
 
 /** Colour of the crust for a bake fraction (1 = perfectly done). */
 export function crustColor(b: number) {
@@ -30,11 +53,81 @@ export function crustColor(b: number) {
   return mix('#C98B4C', '#5E3B2B', (b - 1.25) / 0.2);
 }
 
-/** Round cake tin with batter/cake. Origin = bottom-centre, ~160 wide. */
+/** Muffin tray with a row of cupcakes. Same footprint as the round tin (~170 wide). */
+function drawMuffinTin(ctx: CanvasRenderingContext2D, c: CakeLook) {
+  const top = -40;
+  const col = cakeColor(c);
+  const xs = [-54, 0, 54];
+  const cupTop = top - 2;
+  // domes rising out of each cup
+  xs.forEach((x, i) => {
+    // Muffin top: wide and low, spilling just over the paper cup.
+    const domeH = 5 + c.rise * 17 * (c.sunk ? 0.5 : 1);
+    const w = 25 + c.rise * 4;
+    ctx.beginPath();
+    ctx.moveTo(x - w, cupTop + 3);
+    ctx.bezierCurveTo(x - w - 3, cupTop - domeH * 0.9, x - w * 0.55, cupTop - domeH * 1.2, x, cupTop - domeH * 1.2);
+    ctx.bezierCurveTo(x + w * 0.55, cupTop - domeH * 1.2, x + w + 3, cupTop - domeH * 0.9, x + w, cupTop + 3);
+    ctx.closePath();
+    ctx.fillStyle = col; ctx.fill(); inkStroke(ctx, 2.6);
+    if (c.bake < 0.7) {
+      ctx.beginPath(); ctx.ellipse(x - 9, cupTop - domeH * 0.8, 7, 2.5, -0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+    }
+    drawSpeckles(ctx, c.speckles, x, cupTop - domeH * 0.7, 18, 7);
+    if (i === 1) face(ctx, x, cupTop - domeH * 0.55, 0.55, c.mood, c.blink);
+  });
+  // tray
+  shape(ctx, () => { ctx.beginPath(); ctx.moveTo(-86, top); ctx.lineTo(86, top); ctx.lineTo(80, -2); ctx.quadraticCurveTo(80, 0, 76, 0); ctx.lineTo(-76, 0); ctx.quadraticCurveTo(-80, 0, -80, -2); ctx.closePath(); },
+    palette.pink, { shadeX: 44, hi: [-74, top + 6, 6, 26] });
+  // paper liners peeking out of the cups
+  for (const x of xs) {
+    shape(ctx, () => { ctx.beginPath(); ctx.moveTo(x - 25, top); ctx.lineTo(x + 25, top); ctx.lineTo(x + 19, top + 26); ctx.lineTo(x - 19, top + 26); ctx.closePath(); },
+      palette.white, { shadeX: x + 10, line: 2.4 });
+    ctx.strokeStyle = 'rgba(90,58,46,0.28)'; ctx.lineWidth = 1.6;
+    for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(x + k * 9, top + 2); ctx.lineTo(x + k * 7, top + 24); ctx.stroke(); }
+  }
+  ctx.beginPath(); ctx.moveTo(-90, top); ctx.lineTo(90, top); inkStroke(ctx, 8, palette.ink);
+  ctx.beginPath(); ctx.moveTo(-90, top); ctx.lineTo(90, top); inkStroke(ctx, 4, palette.pinkLight);
+}
+
+/** Baking sheet with two rows of cookies that spread and brown as they bake (~180 wide). */
+function drawSheetPan(ctx: CanvasRenderingContext2D, c: CakeLook) {
+  const col = cakeColor(c);
+  const top = -16;
+  // tray (seen from slightly above)
+  shape(ctx, () => { ctx.beginPath(); ctx.moveTo(-92, top - 34); ctx.lineTo(92, top - 34); ctx.lineTo(98, 0); ctx.lineTo(-98, 0); ctx.closePath(); },
+    '#D9DEE6', { shadeX: 50, line: 3 });
+  shape(ctx, () => { ctx.beginPath(); ctx.moveTo(-98, 0); ctx.lineTo(98, 0); ctx.lineTo(98, 8); ctx.lineTo(-98, 8); ctx.closePath(); }, '#B8C0CC', { line: 3 });
+  // cookies: blobs of dough that spread out and flatten
+  const spread = 0.72 + c.rise * 0.38;
+  const rows: [number, number, number][] = [[-56, top - 24, 0.82], [0, top - 24, 0.82], [56, top - 24, 0.82], [-62, top - 4, 1], [0, top - 4, 1], [62, top - 4, 1]];
+  rows.forEach(([x, y, s], i) => {
+    const rx = 21 * spread * s, ry = 9.5 * spread * s, h = (1 - c.rise * 0.55) * 7 * s;
+    shape(ctx, () => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); }, col, { shadeX: x + rx * 0.4, line: 2.2 });
+    if (h > 3) { ctx.beginPath(); ctx.ellipse(x, y - h * 0.5, rx * 0.7, ry * 0.6, 0, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill(); }
+    if (c.bake > 0.7) { // crackly tops
+      ctx.strokeStyle = 'rgba(90,58,46,0.25)'; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.moveTo(x - rx * 0.4, y - 1); ctx.quadraticCurveTo(x, y - ry * 0.5, x + rx * 0.35, y + 1); ctx.stroke();
+    }
+    if (c.speckles?.length) {
+      for (let k = 0; k < 4; k++) {
+        const a = i * 1.7 + k * 1.57;
+        ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * rx * 0.5, y + Math.sin(a) * ry * 0.45, 2.6 * s, 2 * s, a, 0, Math.PI * 2);
+        ctx.fillStyle = c.speckles[k % c.speckles.length]; ctx.fill();
+      }
+    }
+    if (i === 4) face(ctx, x, y, 0.42, c.mood, c.blink);
+  });
+}
+
+/** Round cake tin, muffin tray or baking sheet with the bake in it. Origin = bottom-centre, ~160 wide. */
 export function drawTin(ctx: CanvasRenderingContext2D, c: CakeLook) {
+  if (c.pan === 'muffin') { drawMuffinTin(ctx, c); return; }
+  if (c.pan === 'sheet') { drawSheetPan(ctx, c); return; }
   const top = -46;
   const domeH = 14 + c.rise * 40;
-  const col = crustColor(c.bake);
+  const col = cakeColor(c);
   // A sunken cake keeps high edges but dips in the middle.
   const edge = c.sunk ? domeH * 0.9 : domeH * 0.6;
   const mid = c.sunk ? domeH * 0.35 : domeH * 1.15;
@@ -52,6 +145,7 @@ export function drawTin(ctx: CanvasRenderingContext2D, c: CakeLook) {
     ctx.strokeStyle = 'rgba(90,58,46,0.25)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(-22, top - mid * 0.92); ctx.quadraticCurveTo(0, top - mid * 1.02, 20, top - mid * 0.88); ctx.stroke();
   }
+  drawSpeckles(ctx, c.speckles, 0, top - mid * 0.85, 56, 12);
   face(ctx, 0, top - domeTop * 0.5, 0.75, c.mood, c.blink);
   // tin
   shape(ctx, () => { ctx.beginPath(); ctx.moveTo(-80, top); ctx.lineTo(80, top); ctx.lineTo(72, -2); ctx.quadraticCurveTo(72, 0, 68, 0); ctx.lineTo(-68, 0); ctx.quadraticCurveTo(-72, 0, -72, -2); ctx.closePath(); },
