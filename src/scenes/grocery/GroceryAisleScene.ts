@@ -6,7 +6,7 @@ import { createFitCanvas, rr, type FitCanvas } from '../../core/canvas';
 import { Particles } from '../../core/particles';
 import { palette } from '../../core/palette';
 import { clamp, damp, ease, lerp, mulberry32, Spring } from '../../core/math';
-import { drawIngredient, INGREDIENT_ART } from '../../art/ingredients';
+import { drawIngredient, ingredientArt } from '../../art/ingredients';
 import { drawCartBack, drawCartFront, CART } from '../../art/props';
 import { blinkAmount, inkStroke, sparkle, type Mood } from '../../art/style';
 import { INGREDIENTS, type IngredientId } from '../../data/ingredients';
@@ -46,7 +46,7 @@ interface Item {
   fromCart: boolean;
 }
 
-const PRICES: Record<IngredientId, string> = {
+const PRICES: Partial<Record<IngredientId, string>> = {
   flour: '1.99', sugar: '2.49', eggs: '3.29', butter: '2.99', salt: '0.99', hotSauce: '3.49', vinegar: '1.79',
 };
 
@@ -274,7 +274,7 @@ export class GroceryAisleScene implements Scene {
   }
 
   private bounds(it: Item) {
-    const a = INGREDIENT_ART[it.id];
+    const a = ingredientArt(it.id);
     const s = this.baseScale(it) * it.scale;
     const pos = it.state === 'shelf' ? this.shelfPos(it) : { x: it.x, y: it.y };
     return { cx: pos.x, cy: pos.y - (a.h * s) / 2, hw: (a.w * s) / 2, hh: (a.h * s) / 2, x: pos.x, y: pos.y, s };
@@ -520,7 +520,7 @@ export class GroceryAisleScene implements Scene {
     it.hover = damp(it.hover, it === this.hovered ? 1 : 0, 16, dt);
     switch (it.state) {
       case 'held': {
-        const a = INGREDIENT_ART[it.id];
+        const a = ingredientArt(it.id);
         it.scale = damp(it.scale, 1.12, 14, dt);
         followCursor(it, input, dt, this.t, (a.h * this.L.itemScale * 1.12) / 2);
         break;
@@ -593,7 +593,7 @@ export class GroceryAisleScene implements Scene {
     }
     drawShelfFront(ctx, L, this.camX, (s, r) => {
       const it = this.grid[r][((s % this.cols) + this.cols) % this.cols];
-      return it ? `$${PRICES[it.id]}` : null;
+      return it ? `${PRICES[it.id] ?? '2.79'}` : null;
     });
     // Glints on hinted items
     if (this.glintId) {
@@ -672,7 +672,7 @@ export class GroceryAisleScene implements Scene {
   private drawGhost(ctx: CanvasRenderingContext2D, it: Item) {
     const p = this.shelfPos(it);
     if (p.x < -100 || p.x > this.L.W + 100) return;
-    const a = INGREDIENT_ART[it.id];
+    const a = ingredientArt(it.id);
     const s = this.L.itemScale;
     ctx.save();
     ctx.setLineDash([6, 6]);

@@ -20,7 +20,8 @@ function mix(a: string, b: string, t: number) {
   return `rgb(${pa.map((v, i) => Math.round(lerp(v, pb[i], clamp(t)))).join(',')})`;
 }
 
-export interface CakeLook { rise: number; bake: number; sunk: boolean; mood: Mood; blink: number }
+export type PanType = 'round' | 'muffin';
+export interface CakeLook { rise: number; bake: number; sunk: boolean; mood: Mood; blink: number; pan?: PanType }
 
 /** Colour of the crust for a bake fraction (1 = perfectly done). */
 export function crustColor(b: number) {
@@ -30,8 +31,44 @@ export function crustColor(b: number) {
   return mix('#C98B4C', '#5E3B2B', (b - 1.25) / 0.2);
 }
 
-/** Round cake tin with batter/cake. Origin = bottom-centre, ~160 wide. */
+/** Muffin tray with a row of cupcakes. Same footprint as the round tin (~170 wide). */
+function drawMuffinTin(ctx: CanvasRenderingContext2D, c: CakeLook) {
+  const top = -40;
+  const col = crustColor(c.bake);
+  const xs = [-54, 0, 54];
+  const cupTop = top - 2;
+  // domes rising out of each cup
+  xs.forEach((x, i) => {
+    const domeH = 6 + c.rise * 26 * (c.sunk ? 0.5 : 1);
+    ctx.beginPath();
+    ctx.moveTo(x - 25, cupTop + 3);
+    ctx.bezierCurveTo(x - 27, cupTop - domeH, x - 12, cupTop - domeH * 1.25, x, cupTop - domeH * 1.25);
+    ctx.bezierCurveTo(x + 12, cupTop - domeH * 1.25, x + 27, cupTop - domeH, x + 25, cupTop + 3);
+    ctx.closePath();
+    ctx.fillStyle = col; ctx.fill(); inkStroke(ctx, 2.6);
+    if (c.bake < 0.7) {
+      ctx.beginPath(); ctx.ellipse(x - 9, cupTop - domeH * 0.8, 7, 2.5, -0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+    }
+    if (i === 1) face(ctx, x, cupTop - domeH * 0.55, 0.55, c.mood, c.blink);
+  });
+  // tray
+  shape(ctx, () => { ctx.beginPath(); ctx.moveTo(-86, top); ctx.lineTo(86, top); ctx.lineTo(80, -2); ctx.quadraticCurveTo(80, 0, 76, 0); ctx.lineTo(-76, 0); ctx.quadraticCurveTo(-80, 0, -80, -2); ctx.closePath(); },
+    palette.pink, { shadeX: 44, hi: [-74, top + 6, 6, 26] });
+  // paper liners peeking out of the cups
+  for (const x of xs) {
+    shape(ctx, () => { ctx.beginPath(); ctx.moveTo(x - 25, top); ctx.lineTo(x + 25, top); ctx.lineTo(x + 19, top + 26); ctx.lineTo(x - 19, top + 26); ctx.closePath(); },
+      palette.white, { shadeX: x + 10, line: 2.4 });
+    ctx.strokeStyle = 'rgba(90,58,46,0.28)'; ctx.lineWidth = 1.6;
+    for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(x + k * 9, top + 2); ctx.lineTo(x + k * 7, top + 24); ctx.stroke(); }
+  }
+  ctx.beginPath(); ctx.moveTo(-90, top); ctx.lineTo(90, top); inkStroke(ctx, 8, palette.ink);
+  ctx.beginPath(); ctx.moveTo(-90, top); ctx.lineTo(90, top); inkStroke(ctx, 4, palette.pinkLight);
+}
+
+/** Round cake tin (or muffin tray) with batter/cake. Origin = bottom-centre, ~160 wide. */
 export function drawTin(ctx: CanvasRenderingContext2D, c: CakeLook) {
+  if (c.pan === 'muffin') { drawMuffinTin(ctx, c); return; }
   const top = -46;
   const domeH = 14 + c.rise * 40;
   const col = crustColor(c.bake);

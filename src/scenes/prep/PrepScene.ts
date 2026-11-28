@@ -7,7 +7,7 @@ import { Particles } from '../../core/particles';
 import { palette } from '../../core/palette';
 import { clamp, damp, ease, lerp, Spring } from '../../core/math';
 import { Picker, beginCarry, followCursor, type Candidate } from '../../core/interaction';
-import { drawIngredient, INGREDIENT_ART } from '../../art/ingredients';
+import { drawIngredient, ingredientArt } from '../../art/ingredients';
 import { ingredientSprite, decorSprite } from '../../art/sprites';
 import { blinkAmount, inkStroke, type Mood } from '../../art/style';
 import {
@@ -15,6 +15,7 @@ import {
   drawEgg, drawKitchen, drawPlate, drawPourGauge, drawScale, drawShellHalf, type BowlLayer, type KitchenLayout,
 } from '../../art/kitchen';
 import { INGREDIENTS, type IngredientId } from '../../data/ingredients';
+import { tint } from '../../art/ingredients';
 import type { PrepStep } from '../../data/recipes';
 import { Guide } from '../../ui/Guide';
 import { Checklist } from '../../ui/Checklist';
@@ -48,6 +49,8 @@ type Action = { kind: 'pour'; id: IngredientId; from: number; to: number } | { k
 const HOMES: Partial<Record<IngredientId, [number, number]>> = {
   butter: [0.22, 0.66], sugar: [0.33, 0.79], eggs: [0.69, 0.645], flour: [0.8, 0.79],
 };
+/** Free counter spots for player-requested extras, used in order. */
+const EXTRA_HOMES: [number, number][] = [[0.1, 0.8], [0.91, 0.66], [0.11, 0.62]];
 const VERB: Record<string, string> = { place: 'drop in', pour: 'pour', crack: 'crack' };
 const TOO_MUCH: Partial<Record<IngredientId, string>> = {
   sugar: 'Too much sugar makes a sponge sticky and can make it sink in the middle.',
@@ -138,8 +141,9 @@ export class PrepScene implements Scene {
     this.app.cursor.showForPointer = true;
     this.app.cam.setPlacement('bottom-right');
 
+    let extra = 0;
     for (const st of this.steps) {
-      const [hx, hy] = HOMES[st.id] ?? [0.5, 0.7];
+      const [hx, hy] = HOMES[st.id] ?? EXTRA_HOMES[extra++ % EXTRA_HOMES.length];
       this.tools.push({
         id: st.id, hx, hy, state: 'counter', x: 0, y: 0, rot: 0, scale: 1, hover: 0, tilt: 0,
         squash: new Spring(0, 0, 380, 12), fx: 0, fy: 0, p: 0, grabDX: 0, grabDY: 0, refused: false, seed: Math.random() * 10,
@@ -210,7 +214,7 @@ export class PrepScene implements Scene {
     return st.action === 'pour' && (this.amounts[id] ?? 0) > st.amount + (st.tolerance ?? 10);
   }
 
-  private dims(id: IngredientId) { return id === 'eggs' ? CARTON : INGREDIENT_ART[id]; }
+  private dims(id: IngredientId) { return id === 'eggs' ? CARTON : ingredientArt(id); }
 
   /** Draw scale for a tool on the counter (nearer = bigger). */
   private toolScale(t: Tool) {
@@ -352,7 +356,8 @@ export class PrepScene implements Scene {
       }
     }
     this.pourT += dt;
-    const rate = 30 + 64 * Math.min(1, this.pourT / 1.3);
+    // Small amounts (a splash of vanilla) pour slower so they can be measured.
+    const rate = (30 + 64 * Math.min(1, this.pourT / 1.3)) * clamp(st.amount / 175, 0.15, 1);
     const before = this.amounts[t.id] ?? 0;
     const g = Math.min(before + rate * dt, st.amount * 2.2);
     this.amounts[t.id] = g;
@@ -364,7 +369,8 @@ export class PrepScene implements Scene {
     const hh = (d.h * this.toolBox(t).s) / 2;
     const spx = t.x + Math.sin(t.rot) * hh * 0.92, spy = t.y - Math.cos(t.rot) * hh * 0.92;
     const surface = this.rimY + 12 * this.sc;
-    const color = t.id === 'sugar' ? '#FFFFFF' : '#FFF4E0';
+    const custom = INGREDIENTS[t.id].custom;
+    const color = custom ? tint(custom.color, 0.1) : t.id === 'sugar' ? '#FFFFFF' : '#FFF4E0';
     for (let i = 0; i < 4; i++) {
       const fall = Math.max(20, surface - spy);
       const vy0 = 40 + Math.random() * 40, gacc = 1600;

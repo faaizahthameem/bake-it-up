@@ -20,6 +20,8 @@ export interface PrepStep {
 export interface Recipe {
   id: string;
   name: string;
+  /** Round cake tin (default) or a muffin tray for cupcakes/muffins. */
+  pan?: 'round' | 'muffin';
   blurb: string;
   /** What must end up in the shopping cart. */
   shoppingList: IngredientId[];

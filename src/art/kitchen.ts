@@ -1,7 +1,7 @@
 import { palette } from '../core/palette';
 import { rr, poly } from '../core/canvas';
 import { clamp } from '../core/math';
-import type { IngredientId } from '../data/ingredients';
+import { INGREDIENTS, type IngredientId } from '../data/ingredients';
 import { shape, face, inkStroke, sparkle, label, type Mood } from './style';
 
 // ================================================================== Bowl
@@ -61,7 +61,29 @@ export function drawBowlContents(ctx: CanvasRenderingContext2D, layers: BowlLaye
         stack += 2;
         break;
       }
-      default: break;
+      default: {
+        const c = INGREDIENTS[L.id]?.custom;
+        if (!c) break;
+        const cx = ox * 0.5;
+        if (c.kind === 'liquid') {
+          const w = 34 + 60 * Math.min(k, 1.4);
+          shape(ctx, () => { ctx.beginPath(); ctx.ellipse(cx, y - 6, w, 9 + 6 * Math.min(k, 1.4), 0, 0, Math.PI * 2); }, c.color, { hi: [cx - w * 0.5, y - 12, w * 0.4, 3], line: 2 });
+          stack += 2;
+        } else if (c.kind === 'chunks') {
+          const n = 5 + Math.round(8 * Math.min(k, 1.4));
+          for (let i = 0; i < n; i++) {
+            const a = L.seed * 3 + i * 2.39;
+            const px = cx + Math.cos(a) * (14 + (i * 7) % 46), py = y - 10 - Math.abs(Math.sin(a)) * 10;
+            shape(ctx, () => { ctx.beginPath(); ctx.arc(px, py, 5.5, 0, Math.PI * 2); }, c.color, { line: 1.8 });
+          }
+          stack += 3;
+        } else {
+          const w = 36 + 80 * Math.min(k, 1.4), h = 9 + 20 * Math.min(k, 1.4);
+          shape(ctx, () => { ctx.beginPath(); ctx.ellipse(cx, y - h * 0.3, w, h, 0, Math.PI, 0); ctx.ellipse(cx, y - h * 0.3, w, h * 0.35, 0, 0, Math.PI); }, c.color, { shadeX: cx + w * 0.3, line: 2.4 });
+          stack += 4 + h * 0.25;
+        }
+        break;
+      }
     }
   }
   ctx.restore();

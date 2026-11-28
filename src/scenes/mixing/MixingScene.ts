@@ -12,7 +12,7 @@ import {
   drawSpatula, drawTopBowlBack, drawTopBowlRim, batterPath, drawRimProgress, drawTempo, drawMeter, drawTopCounter,
   type TopBowl, type TempoZones,
 } from '../../art/mixing';
-import { decorSprite } from '../../art/sprites';
+import { decorSprite, panSprite } from '../../art/sprites';
 import { blinkAmount, inkStroke, sparkle, type Mood } from '../../art/style';
 import { Guide } from '../../ui/Guide';
 import { Checklist } from '../../ui/Checklist';
@@ -177,7 +177,7 @@ export class MixingScene implements Scene {
     sfx.click();
     void this.app.manager.go('oven', {
       kicker: 'Stage 4 of 4', title: 'Oven Baking', subtitle: 'Bake it golden',
-      icons: [decorSprite('oven'), decorSprite('tin'), decorSprite('tinBaked')],
+      icons: [decorSprite('oven'), panSprite(game.state.recipe.pan, false), panSprite(game.state.recipe.pan, true)],
     });
   }
 

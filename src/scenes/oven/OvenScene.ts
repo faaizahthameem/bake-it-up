@@ -13,7 +13,7 @@ import {
   type CakeLook,
 } from '../../art/oven';
 import { drawHeroCake } from '../../art/props';
-import { decorSprite, ingredientSprite } from '../../art/sprites';
+import { decorSprite, panSprite, ingredientSprite } from '../../art/sprites';
 import { blinkAmount, inkStroke, type Mood } from '../../art/style';
 import { Guide } from '../../ui/Guide';
 import { Checklist } from '../../ui/Checklist';
@@ -49,6 +49,8 @@ export class OvenScene implements Scene {
   private playTime = 0;
   private mistakes = 0;
   private recipeBake = game.state.recipe.bake;
+  /** Perfect bake time for this recipe (game minutes); visuals and clock scale from it. */
+  private ideal = (this.recipeBake.done[0] + this.recipeBake.done[1]) / 2;
   private air = game.state.batter?.air ?? 0.9;
 
   // oven
@@ -106,8 +108,8 @@ export class OvenScene implements Scene {
     this.hud = new StageHud(this.root, { stage: 4, title: 'Oven Baking', onHome: () => this.goHome() });
     this.list = new Checklist(this.root, 'Baking steps', game.state.recipe.name, [
       { id: 'preheat', img: decorSprite('oven'), label: `Preheat ${this.recipeBake.temp}°C` },
-      { id: 'load', img: decorSprite('tin'), label: 'Cake in' },
-      { id: 'bake', img: decorSprite('tinBaked'), label: 'Bake till golden' },
+      { id: 'load', img: panSprite(game.state.recipe.pan, false), label: 'Cake in' },
+      { id: 'bake', img: panSprite(game.state.recipe.pan, true), label: 'Bake till golden' },
       { id: 'reveal', img: decorSprite('cupcake'), label: 'Cool & reveal' },
     ], true);
     this.guide = new Guide(this.root);
@@ -196,10 +198,10 @@ export class OvenScene implements Scene {
   }
 
   private look(): CakeLook {
-    const f = this.bakeMin / 24;
-    const rise = clamp(this.bakeMin / 16) * (0.55 + this.air * 0.45) * (this.sank ? 0.55 : 1);
+    const f = this.bakeMin / this.ideal;
+    const rise = clamp(this.bakeMin / (this.ideal * 0.67)) * (0.55 + this.air * 0.45) * (this.sank ? 0.55 : 1);
     const mood: Mood = f < 0.55 ? 'sleepy' : f < 0.9 ? 'happy' : f <= 1.15 ? 'cheer' : f < 1.3 ? 'wow' : 'oops';
-    return { rise, bake: f, sunk: this.sank, mood, blink: blinkAmount(this.t, 6) };
+    return { rise, bake: f, sunk: this.sank, mood, blink: blinkAmount(this.t, 6), pan: game.state.recipe.pan };
   }
 
   // ================================================================= interaction
@@ -389,7 +391,7 @@ export class OvenScene implements Scene {
       ['grocery', 'Shop', ingredientSprite('flour', 'cheer')],
       ['prep', 'Prep', ingredientSprite('eggs', 'cheer')],
       ['mixing', 'Mix', decorSprite('whisk')],
-      ['oven', 'Bake', decorSprite('tinBaked')],
+      ['oven', 'Bake', panSprite(game.state.recipe.pan, true)],
     ];
     const played = stages.filter(([id]) => res[id]);
     const total = played.reduce((a, [id]) => a + (res[id]?.stars ?? 0), 0);
@@ -511,7 +513,7 @@ export class OvenScene implements Scene {
       }
     }
     if (this.baking && this.open < 0.3) {
-      this.bakeMin += dt * BAKE_SPEED * clamp(this.curTemp / this.setTemp, 0.3, 1);
+      this.bakeMin += dt * BAKE_SPEED * (this.ideal / 24) * clamp(this.curTemp / this.setTemp, 0.3, 1);
       const b = this.recipeBake;
       if (this.bakeMin > 17) this.say('smell', () => this.guide.say('Mmm, smell that? When the top looks golden, pull the door handle down and we’ll test it.', { title: 'Smells amazing', tone: 'tip', mood: 'wow', ms: 6500 }));
       if (this.bakeMin > b.done[1]) this.say('dark', () => this.guide.say('It’s getting dark — open the door and take it out soon!', { title: 'Hurry!', tone: 'oops', mood: 'wow', ms: 5000 }));
@@ -524,7 +526,7 @@ export class OvenScene implements Scene {
     }
     // smoke & aroma
     if (this.baking || this.done) {
-      const f = this.bakeMin / 24;
+      const f = this.bakeMin / this.ideal;
       const top = this.O(0, -540);
       if (f > 1.3 && Math.random() < 0.5) this.fx.burst(this.ox + (Math.random() - 0.5) * 300 * this.os, top.y, { n: 1, shape: 'puff', colors: ['#8C7A72', '#A89890'], speed: 60, gravity: -120, size: 22, life: 1.6, drag: 0.5 });
     }
@@ -586,7 +588,7 @@ export class OvenScene implements Scene {
     }
 
     // oven
-    const curMood: Mood = this.ovenMoodT > 0 ? this.ovenMood : this.bakeMin / 24 > 1.3 && !this.done ? 'oops' : this.heating && !this.preheated ? 'wow' : this.baking ? 'happy' : 'happy';
+    const curMood: Mood = this.ovenMoodT > 0 ? this.ovenMood : this.bakeMin / this.ideal > 1.3 && !this.done ? 'oops' : this.heating && !this.preheated ? 'wow' : this.baking ? 'happy' : 'happy';
     const timer = this.baking || this.done ? `${Math.floor(this.bakeMin)}:${String(Math.floor((this.bakeMin % 1) * 60)).padStart(2, '0')}` : null;
     const heat = this.heating ? clamp((this.curTemp - 20) / 160) : 0;
     ctx.save(); ctx.translate(this.ox, this.oy); ctx.scale(this.os, this.os);
@@ -608,7 +610,7 @@ export class OvenScene implements Scene {
     ctx.restore();
 
     // aroma wisps above the oven when nearly done
-    const f = this.bakeMin / 24;
+    const f = this.bakeMin / this.ideal;
     if (this.baking && f > 0.75 && f < 1.3) {
       const top = this.O(0, -545);
       for (let i = 0; i < 3; i++) this.wisp(ctx, top.x - 60 * this.os + i * 60 * this.os, top.y, i, 1);
@@ -714,7 +716,7 @@ export class OvenScene implements Scene {
     return {
       phase: this.phase, stage: this.stage, mistakes: this.mistakes, setTemp: this.setTemp, curTemp: this.curTemp,
       preheated: this.preheated, baking: this.baking, bakeMin: this.bakeMin, sank: this.sank, done: this.done,
-      doneness: this.doneness, tin: this.tin, open: this.open, color: crustColor(this.bakeMin / 24),
+      doneness: this.doneness, tin: this.tin, open: this.open, color: crustColor(this.bakeMin / this.ideal),
       knob: { x: k.x, y: k.y }, handle: { x: h.x, y: h.y },
       tinHome: this.tinCenter(home.x, home.y), tinOven: this.tinCenter(ov.x, ov.y),
       oven: this.O(0, OVEN.rackY - 60), rack: { x: r.x, y: r.y - 30 * this.os },
