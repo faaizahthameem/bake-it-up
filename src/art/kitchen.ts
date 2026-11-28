@@ -213,14 +213,19 @@ export function drawShellHalf(ctx: CanvasRenderingContext2D, side: -1 | 1) {
 
 /** Egg carton holding `n` (0–3) eggs, bottom-centre at origin. */
 export function drawCarton(ctx: CanvasRenderingContext2D, n: number, t: number, blink: number) {
-  shape(ctx, () => poly(ctx, [-56, -42, -50, -96, 50, -96, 56, -42]), palette.purple, { shadeX: 30, line: 2.8 });
-  shape(ctx, () => rr(ctx, -34, -88, 68, 20, 10), palette.white, { line: 2.4 });
-  label(ctx, 'EGGS', 0, -77.5, 13, palette.purpleDeep);
+  const tall = n > 3; // a half-dozen needs a taller lid so the back row shows
+  const lidTop = tall ? -116 : -96;
+  shape(ctx, () => poly(ctx, [-56, -42, -50, lidTop, 50, lidTop, 56, -42]), palette.purple, { shadeX: 30, line: 2.8 });
+  shape(ctx, () => rr(ctx, -34, lidTop + 8, 68, 20, 10), palette.white, { line: 2.4 });
+  label(ctx, 'EGGS', 0, lidTop + 18.5, 13, palette.purpleDeep);
+  // Half-dozen carton: front row fills first, then a back row peeking over it.
   const xs = [-34, 0, 34];
-  for (let i = 0; i < 3; i++) {
-    if (i >= n) continue;
+  const spots = [...xs.map((x) => [x, -46, 0.75] as const), ...[-38, -2, 34].map((x) => [x, -70, 0.64] as const)];
+  const shown = spots.slice(0, Math.min(6, n));
+  for (let i = shown.length - 1; i >= 0; i--) { // back row first so the front row overlaps it
+    const [x, y, s] = shown[i];
     const bob = Math.sin(t * 3 + i) * 0.8;
-    ctx.save(); ctx.translate(xs[i], -46 + bob); ctx.scale(0.75, 0.75);
+    ctx.save(); ctx.translate(x, y + bob); ctx.scale(s, s);
     drawEgg(ctx, 'happy', i === 1 ? blink : 0);
     ctx.restore();
   }

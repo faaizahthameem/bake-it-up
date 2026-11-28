@@ -56,7 +56,7 @@ const PROMPT = (text: string) => `You are Chef Bun, the friendly baking coach in
 The kitchen can make two kinds of sweet bakes:
 1. CREAMED bakes — butter and sugar creamed together, then eggs, then up to ${MAX_EXTRAS} extras, then flour; mixed, folded and baked.
    Shapes: "cake" (round layer cakes, sponges, brownies), "loaf" (loaf cakes: banana bread, lemon drizzle, pound cake, marble loaf), "cupcakes" (cupcakes, muffins, fairy cakes), "cookies" (cookies and biscuits).
-   Flour, sugar, eggs and butter are ALWAYS used. Amounts: butter/sugar/flour 50–350 g each, eggs 1–4, oven 150–210 °C, 10–60 minutes.
+   Flour, sugar, eggs and butter are ALWAYS used. Amounts: butter/sugar/flour 50–350 g each, eggs 1–6, oven 150–210 °C, 10–60 minutes.
 2. LAMINATED PASTRIES — a yeasted dough (flour, a little sugar, salt, yeast, milk) with a block of cold butter folded in to make flaky layers, then shaped and egg-washed.
    Shapes: "croissant" (croissants, almond croissants), "painAuChocolat" (pain au chocolat / chocolate croissants), "danish" (danish pastries, fruit danishes).
    Extras MUST include Yeast (powder, ~7 g), Milk (liquid, ~140 ml) and Salt (powder, ~5 g); at most one more (e.g. almond, cinnamon). Amounts: flour 200–400 g, butter block 100–300 g, sugar 10–60 g, eggs 1 (egg wash), oven 190–220 °C, 12–25 minutes.

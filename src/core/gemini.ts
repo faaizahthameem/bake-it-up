@@ -157,7 +157,7 @@ function toRecipe(r: Record<string, unknown>): Recipe {
   const base = RECIPES.classicSponge;
   const butter = round5(clampInt(r.butterGrams, 50, 350, 175));
   const sugar = round5(clampInt(r.sugarGrams, 50, 350, 175));
-  const eggs = clampInt(r.eggs, 1, 4, 3);
+  const eggs = clampInt(r.eggs, 1, 6, 3);
   const flour = round5(clampInt(r.flourGrams, 50, 350, 175));
   const temp = Math.round(clampInt(r.ovenTempC, 150, 210, 180) / 5) * 5;
   const mins = clampInt(r.bakeMinutes, 10, 60, 24);

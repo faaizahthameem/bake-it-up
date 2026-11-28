@@ -129,6 +129,8 @@ export class PrepScene implements Scene {
     sfx.music('stage');
     const recipe = game.state.recipe;
     this.steps = recipe.prepSteps;
+    // Fill the carton with exactly the eggs this recipe cracks (a half-dozen carton holds up to 6).
+    this.eggsLeft = Math.min(6, Math.max(1, this.steps.find((s) => s.action === 'crack')?.amount ?? 3));
     this.root = el('div', { class: 'prep' });
     this.fc = createFitCanvas('game-canvas');
     this.root.append(this.fc.canvas);
