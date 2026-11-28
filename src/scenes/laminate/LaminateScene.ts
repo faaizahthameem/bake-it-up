@@ -351,7 +351,7 @@ export class LaminateScene implements Scene {
         if (h) return;
         const k = (i + 0.5) / ln.hits.length;
         const px = this.cx + lerp(ln.a[0], ln.b[0], k), py = this.cy + lerp(ln.a[1], ln.b[1], k);
-        if (Math.hypot(input.x - px, input.y - py) < 26 * this.s) ln.hits[i] = true;
+        if (Math.hypot(input.x - px, input.y - py) < 38 * this.s) ln.hits[i] = true;
       });
       if (ln.hits.filter(Boolean).length >= ln.hits.length * 0.8) { ln.done = true; sfx.tick(0.7); }
     }
