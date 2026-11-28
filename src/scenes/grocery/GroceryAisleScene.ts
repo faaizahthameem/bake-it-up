@@ -113,6 +113,7 @@ export class GroceryAisleScene implements Scene {
 
   // ================================================================= lifecycle
   mount(host: HTMLElement) {
+    sfx.music('stage');
     this.root = el('div', { class: 'grocery' });
     this.fc = createFitCanvas('game-canvas');
     this.root.append(this.fc.canvas);

@@ -46,9 +46,19 @@ async function boot() {
     paintSound();
     sfx.click();
   });
+  sfx.setMuted(game.state.muted);
   paintSound();
   root.append(sound);
   addEventListener('pointerdown', () => sfx.unlock(), { once: true });
+  addEventListener('keydown', () => sfx.unlock(), { once: true });
+  // Keep the loop going when the player tabs away and back.
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sfx.wake(); });
+  // Soft tick when the mouse moves onto any button.
+  document.addEventListener('pointerover', (e) => {
+    if ((e as PointerEvent).pointerType !== 'mouse') return;
+    const btn = (e.target as Element).closest?.('button');
+    if (btn && !btn.contains(e.relatedTarget as Node)) sfx.hover();
+  });
 
   // Dev shortcuts: ?scene=grocery jumps straight into the stage.
   const params = new URLSearchParams(location.search);

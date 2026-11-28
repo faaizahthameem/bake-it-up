@@ -122,6 +122,7 @@ export class PrepScene implements Scene {
 
   // ================================================================= lifecycle
   mount(host: HTMLElement) {
+    sfx.music('stage');
     const recipe = game.state.recipe;
     this.steps = recipe.prepSteps;
     this.root = el('div', { class: 'prep' });

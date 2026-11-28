@@ -19,7 +19,6 @@ export interface AisleLayout {
 }
 
 export const SLOTS_PER_BAY = 4;
-const BAY_SIGNS = ['BAKING', 'PANTRY', 'SAUCES', 'DAIRY', 'SWEETS'];
 const BAY_COLORS = [palette.mint, palette.pinkLight, palette.purple, palette.yellow, '#DDF1D0'];
 
 export function computeLayout(W: number, H: number): AisleLayout {
@@ -230,18 +229,6 @@ export function drawShelfFront(ctx: CanvasRenderingContext2D, L: AisleLayout, ca
   ctx.fillRect(0, shelfTop, W, crownH);
   ctx.beginPath(); ctx.moveTo(0, shelfTop); ctx.lineTo(W, shelfTop); ctx.moveTo(0, shelfTop + crownH); ctx.lineTo(W, shelfTop + crownH);
   inkStroke(ctx, 2.6);
-  ctx.font = `700 ${Math.round(crownH * 0.5)}px Fredoka, Nunito, sans-serif`;
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  for (let b = first; b <= last; b++) {
-    const x = b * bayW - camX + bayW / 2;
-    if (x < -bayW || x > W + bayW) continue;
-    const label = BAY_SIGNS[mod(b, BAY_SIGNS.length)];
-    const w = ctx.measureText(label).width + 30;
-    rr(ctx, x - w / 2, shelfTop + 4, w, crownH - 8, (crownH - 8) / 2);
-    ctx.fillStyle = BAY_COLORS[mod(b, BAY_COLORS.length)]; ctx.fill(); inkStroke(ctx, 2);
-    ctx.fillStyle = palette.ink;
-    ctx.fillText(label, x, shelfTop + crownH / 2 + 1);
-  }
 
   // Kick plate
   ctx.fillStyle = palette.pink;
