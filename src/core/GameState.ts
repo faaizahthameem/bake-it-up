@@ -1,0 +1,50 @@
+import type { IngredientId } from '../data/ingredients';
+import { RECIPES, type Recipe } from '../data/recipes';
+
+export type ControlMode = 'hand' | 'mouse';
+export type StageId = 'grocery' | 'prep' | 'mixing' | 'oven';
+
+export interface StageResult {
+  timeSec: number;
+  mistakes: number;
+  stars: 1 | 2 | 3;
+}
+
+interface StateShape {
+  controlMode: ControlMode;
+  recipe: Recipe;
+  /** Ingredients carried forward from the grocery run into later stages. */
+  pantry: IngredientId[];
+  results: Partial<Record<StageId, StageResult>>;
+  muted: boolean;
+}
+
+type Listener = (s: Readonly<StateShape>, changed: (keyof StateShape)[]) => void;
+
+/** Minimal observable store shared by every stage. */
+class GameStore {
+  private s: StateShape = {
+    controlMode: 'mouse',
+    recipe: RECIPES.classicSponge,
+    pantry: [],
+    results: {},
+    muted: false,
+  };
+  private listeners = new Set<Listener>();
+
+  get state(): Readonly<StateShape> { return this.s; }
+
+  set(patch: Partial<StateShape>) {
+    this.s = { ...this.s, ...patch };
+    const changed = Object.keys(patch) as (keyof StateShape)[];
+    this.listeners.forEach((l) => l(this.s, changed));
+  }
+
+  subscribe(l: Listener) { this.listeners.add(l); return () => this.listeners.delete(l); }
+
+  completeStage(id: StageId, result: StageResult) {
+    this.set({ results: { ...this.s.results, [id]: result } });
+  }
+}
+
+export const game = new GameStore();

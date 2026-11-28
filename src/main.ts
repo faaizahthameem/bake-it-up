@@ -1,0 +1,69 @@
+import './ui/styles.css';
+import { applyPaletteToCSS } from './core/palette';
+import { SceneManager } from './core/SceneManager';
+import { input } from './core/input/InputController';
+import { CursorOverlay } from './core/input/CursorOverlay';
+import { WebcamPreview } from './core/input/WebcamPreview';
+import { game } from './core/GameState';
+import { sfx } from './core/audio';
+import { el } from './ui/dom';
+import type { App } from './app';
+import { LandingScene } from './scenes/LandingScene';
+import { GroceryAisleScene } from './scenes/grocery/GroceryAisleScene';
+
+async function boot() {
+  applyPaletteToCSS();
+  // Canvas text needs the web fonts ready before we bake sprites.
+  await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+
+  const root = document.getElementById('app')!;
+  const app = {} as App;
+  app.input = input;
+  app.manager = new SceneManager(root, {
+    landing: () => new LandingScene(app),
+    grocery: () => new GroceryAisleScene(app),
+    // Milestone 2+: prep, mixing, oven register here and reuse `app`.
+  });
+  app.cam = new WebcamPreview(input, root);
+  app.cursor = new CursorOverlay(input, root);
+
+  // Sound toggle (global)
+  const sound = el('button', { class: 'icon-btn sound-btn', type: 'button', 'aria-label': 'Toggle sound' });
+  const paintSound = () => {
+    sound.innerHTML = game.state.muted
+      ? '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M17 9l5 6M22 9l-5 6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+  };
+  sound.addEventListener('click', () => {
+    sfx.unlock();
+    game.set({ muted: !game.state.muted });
+    sfx.setMuted(game.state.muted);
+    paintSound();
+    sfx.click();
+  });
+  paintSound();
+  root.append(sound);
+  addEventListener('pointerdown', () => sfx.unlock(), { once: true });
+
+  // Dev shortcuts: ?scene=grocery jumps straight into the stage.
+  const params = new URLSearchParams(location.search);
+  const startScene = params.get('scene') === 'grocery' ? 'grocery' : 'landing';
+  await app.manager.go(startScene);
+
+  let last = performance.now();
+  const frame = (now: number) => {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    input.update(dt, now);
+    app.manager.update(dt, now);
+    input.postUpdate(dt);
+    app.cam.render();
+    app.cursor.render(dt);
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bake = { app, game, input };
+}
+
+void boot();
