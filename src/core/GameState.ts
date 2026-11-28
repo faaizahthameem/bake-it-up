@@ -2,7 +2,7 @@ import type { IngredientId } from '../data/ingredients';
 import { RECIPES, type Recipe } from '../data/recipes';
 
 export type ControlMode = 'hand' | 'mouse';
-export type StageId = 'grocery' | 'prep' | 'mixing' | 'oven';
+export type StageId = 'grocery' | 'prep' | 'mixing' | 'oven' | 'decorate';
 
 export interface StageResult {
   timeSec: number;

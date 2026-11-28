@@ -9,6 +9,10 @@ const STAR = '<svg viewBox="0 0 24 24"><path d="M12 2.8l2.7 5.6 6.1.9-4.4 4.3 1 
 export interface StageHudOpts {
   stage: number;
   title: string;
+  /** Override the pill badge (default "Stage N"). */
+  badge?: string;
+  /** Hide the timer pill (creative stages). */
+  timer?: boolean;
   undoLabel?: string;
   onHome(): void;
   /** Omit for stages without an undo action. */
@@ -47,8 +51,8 @@ export class StageHud {
     this.coach = el('div', { class: 'coach', 'aria-live': 'polite' });
     this.root = el('div', { class: 'stage-hud' },
       el('div', { class: 'hud-top-left' }, home,
-        el('div', { class: 'stage-pill', 'data-ui': '' }, el('b', {}, `Stage ${o.stage}`), el('span', {}, o.title))),
-      el('div', { class: 'hud-top-right' },
+        el('div', { class: 'stage-pill', 'data-ui': '' }, el('b', {}, o.badge ?? `Stage ${o.stage}`), el('span', {}, o.title))),
+      o.timer === false ? null : el('div', { class: 'hud-top-right' },
         el('div', { class: 'timer-pill', 'data-ui': '' }, el('span', { class: 'tp-icon', html: ICON_CLOCK }), this.timer)),
       this.undo,
       this.coach);
