@@ -16,8 +16,16 @@ import type { Recipe } from '../data/recipes';
 import { RECIPES } from '../data/recipes';
 
 const KEY = import.meta.env.VITE_GEMINI_API_KEY as string | undefined;
-/** Tried in order; later ones are fallbacks when a model is busy or unavailable. */
-const MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+/**
+ * Tried in order; later ones are fallbacks when a model is busy, slow or unavailable.
+ * The lite models answer in ~2–3 s, while the bigger ones are often overloaded
+ * (slow 503s or no answer at all), so the fast ones go first.
+ */
+const MODELS = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite', 'gemini-flash-latest', 'gemini-3.8-flash'];
+/** Give up on one model after this long and try the next. */
+const PER_MODEL_MS = 10_000;
+/** Never keep the player waiting longer than this overall. */
+const TOTAL_MS = 25_000;
 
 export type RecipeVerdict =
   | { ok: true; recipe: Recipe; message: string }
@@ -56,10 +64,16 @@ Player's recipe: """${text.slice(0, 1500)}"""`;
 
 async function callGemini(text: string): Promise<Record<string, unknown>> {
   let lastErr: unknown = null;
+  const deadline = Date.now() + TOTAL_MS;
   for (const model of MODELS) {
+    const left = deadline - Date.now();
+    if (left <= 0) break;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), Math.min(PER_MODEL_MS, left));
     try {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
+        signal: ctrl.signal,
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': KEY! },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: PROMPT(text) }] }],
@@ -74,9 +88,12 @@ async function callGemini(text: string): Promise<Record<string, unknown>> {
       return JSON.parse(out);
     } catch (e) {
       lastErr = e;
+      if (e instanceof DOMException && e.name === 'AbortError') continue; // too slow
       if (e instanceof TypeError) continue; // network hiccup
       if (e instanceof SyntaxError) continue; // malformed JSON
       throw e;
+    } finally {
+      clearTimeout(timer);
     }
   }
   throw lastErr ?? new Error('Gemini unavailable');
