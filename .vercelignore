@@ -1,0 +1,10 @@
+# Never upload local secrets or build output to Vercel.
+.env
+.env.*
+node_modules
+dist
+.vite
+# design reference images (not used by the game)
+/foodinspo.png
+/inspo.jpg
+/test.py
