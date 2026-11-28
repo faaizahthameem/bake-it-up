@@ -127,7 +127,7 @@ const butter: IngredientArt = {
   w: 104, h: 64, mood: 'happy',
   draw(ctx, o) {
     // plate
-    shape(ctx, () => { ctx.beginPath(); ctx.ellipse(0, -4, 52, 8, 0, 0, Math.PI * 2); }, palette.mint, { line: 2.6 });
+    if (!o.bare) shape(ctx, () => { ctx.beginPath(); ctx.ellipse(0, -4, 52, 8, 0, 0, Math.PI * 2); }, palette.mint, { line: 2.6 });
     ctx.save(); ctx.translate(0, -6);
     // block faces
     shape(ctx, () => poly(ctx, [-42, -36, -28, -50, 44, -50, 30, -36]), '#FFF2C4', { line: 2.6 });
@@ -287,6 +287,7 @@ export function drawIngredient(
     t,
     mood: opts.mood ?? art.mood,
     blink: opts.blink ?? blinkAmount(t, opts.seed ?? 0),
+    bare: opts.bare ?? false,
   });
   ctx.restore();
 }

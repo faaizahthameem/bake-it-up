@@ -15,6 +15,8 @@ interface StateShape {
   recipe: Recipe;
   /** Ingredients carried forward from the grocery run into later stages. */
   pantry: IngredientId[];
+  /** What went into the mixing bowl during prep (handed to the mixing stage). */
+  bowl: { id: IngredientId; amount: number }[];
   results: Partial<Record<StageId, StageResult>>;
   muted: boolean;
 }
@@ -27,6 +29,7 @@ class GameStore {
     controlMode: 'mouse',
     recipe: RECIPES.classicSponge,
     pantry: [],
+    bowl: [],
     results: {},
     muted: false,
   };

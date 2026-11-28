@@ -10,6 +10,7 @@ import { el } from './ui/dom';
 import type { App } from './app';
 import { LandingScene } from './scenes/LandingScene';
 import { GroceryAisleScene } from './scenes/grocery/GroceryAisleScene';
+import { PrepScene } from './scenes/prep/PrepScene';
 
 async function boot() {
   applyPaletteToCSS();
@@ -22,7 +23,8 @@ async function boot() {
   app.manager = new SceneManager(root, {
     landing: () => new LandingScene(app),
     grocery: () => new GroceryAisleScene(app),
-    // Milestone 2+: prep, mixing, oven register here and reuse `app`.
+    prep: () => new PrepScene(app),
+    // Next milestones: mixing, oven register here and reuse `app`.
   });
   app.cam = new WebcamPreview(input, root);
   app.cursor = new CursorOverlay(input, root);
@@ -47,7 +49,8 @@ async function boot() {
 
   // Dev shortcuts: ?scene=grocery jumps straight into the stage.
   const params = new URLSearchParams(location.search);
-  const startScene = params.get('scene') === 'grocery' ? 'grocery' : 'landing';
+  const wanted = params.get('scene') ?? '';
+  const startScene = ['grocery', 'prep'].includes(wanted) ? wanted : 'landing';
   await app.manager.go(startScene);
 
   let last = performance.now();

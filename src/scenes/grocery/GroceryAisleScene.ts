@@ -12,7 +12,10 @@ import { blinkAmount, inkStroke, sparkle, type Mood } from '../../art/style';
 import { INGREDIENTS, type IngredientId } from '../../data/ingredients';
 import { Guide } from '../../ui/Guide';
 import { el } from '../../ui/dom';
-import { GroceryHud } from './Hud';
+import { StageHud, starsFor, fmtTime } from '../../ui/StageHud';
+import { Checklist } from '../../ui/Checklist';
+import { ingredientSprite } from '../../art/sprites';
+import { Picker, beginCarry, followCursor, type Candidate } from '../../core/interaction';
 import {
   computeLayout, drawBackdrop, drawEdgeArrows, drawFloor, drawShelfBack, drawShelfFront,
   SLOTS_PER_BAY, type AisleLayout,
@@ -64,7 +67,9 @@ export class GroceryAisleScene implements Scene {
   private root!: HTMLDivElement;
   private fc!: FitCanvas;
   private L!: AisleLayout;
-  private hud!: GroceryHud;
+  private hud!: StageHud;
+  private list!: Checklist;
+  private picker!: Picker<Item>;
   private guide!: Guide;
   private fx = new Particles();
 
@@ -78,8 +83,7 @@ export class GroceryAisleScene implements Scene {
   private items: Item[] = [];
   private cart: Item[] = [];
   private held: Item | null = null;
-  private hovered: Item | null = null;
-  private lastHoverSound: Item | null = null;
+  private get hovered() { return this.picker.hovered; }
 
   private camX = 0;
   private camVel = 0;
@@ -114,11 +118,10 @@ export class GroceryAisleScene implements Scene {
     this.root.append(this.fc.canvas);
     host.append(this.root);
     const recipe = game.state.recipe;
-    this.hud = new GroceryHud(this.root, recipe, {
-      onUndo: () => this.undo(),
-      onHome: () => this.goHome(),
-      onReplay: () => this.replay(),
-    });
+    this.hud = new StageHud(this.root, { stage: 1, title: 'Grocery Aisle Run', onUndo: () => this.undo(), onHome: () => this.goHome() });
+    this.list = new Checklist(this.root, 'Shopping list', recipe.name,
+      recipe.shoppingList.map((id) => ({ id, img: ingredientSprite(id), label: INGREDIENTS[id].name })));
+    this.picker = new Picker<Item>(this.app.input);
     this.guide = new Guide(this.root);
     this.app.cursor.showForPointer = true;
     this.app.cam.setPlacement('bottom-right');
@@ -132,7 +135,7 @@ export class GroceryAisleScene implements Scene {
   onRevealed() {
     this.phase = 'play';
     const mode = this.app.input.mode;
-    this.hud.showCoach(mode);
+    this.hud.showCoach(mode, '<b>Pinch</b> to grab · <b>open</b> your hand to drop', '<b>Click &amp; drag</b> ingredients into the cart');
     this.coachTimer = 7;
     this.guide.say(
       `We’re baking a ${game.state.recipe.name}! Grab the ${game.state.recipe.shoppingList.length} ingredients on the list and drop them into the cart. Watch out for sneaky lookalikes!`,
@@ -152,6 +155,14 @@ export class GroceryAisleScene implements Scene {
     if (this.app.manager.transitioning) return;
     sfx.click();
     void this.app.manager.go('landing', { kicker: 'See you soon', title: 'Back to the bakery' });
+  }
+
+  private next() {
+    sfx.click();
+    void this.app.manager.go('prep', {
+      kicker: 'Stage 2 of 4', title: 'Kitchen Bowl Prep', subtitle: 'Measure everything into the bowl',
+      icons: game.state.recipe.shoppingList.map((id) => ingredientSprite(id)),
+    });
   }
 
   private replay() {
@@ -276,27 +287,17 @@ export class GroceryAisleScene implements Scene {
   }
 
   // ================================================================= interaction
-  private findTarget(px: number, py: number): Item | null {
-    const hand = this.app.input.usingHand;
-    const pad = hand ? 24 : 4;
-    const reach = hand ? 64 : 0;
-    let best: Item | null = null;
-    let bestScore = Infinity;
-    const consider = (it: Item, bonus: number) => {
+  /** Everything grabbable right now: collected items (preferred) and visible shelf stock. */
+  private candidates(): Candidate<Item>[] {
+    const out: Candidate<Item>[] = [];
+    const add = (it: Item, bonus: number) => {
       const b = this.bounds(it);
       if (b.x < -b.hw || b.x > this.L.W + b.hw) return;
-      const dx = Math.abs(px - b.cx), dy = Math.abs(py - b.cy);
-      let score: number;
-      if (dx < b.hw + pad && dy < b.hh + pad) score = Math.hypot(dx / (b.hw + 1), dy / (b.hh + 1));
-      else if (reach && Math.hypot(Math.max(0, dx - b.hw), Math.max(0, dy - b.hh)) < reach) score = 3 + Math.hypot(dx, dy) / 100;
-      else return;
-      score += bonus;
-      if (it === this.hovered) score -= 0.35; // stickiness: resists flicker between neighbours
-      if (score < bestScore) { bestScore = score; best = it; }
+      out.push({ item: it, box: b, bonus });
     };
-    for (const it of this.cart) if (it.state === 'inCart') consider(it, -0.4);
-    if (!best || !this.overCart(px, py)) for (const it of this.items) if (it.state === 'shelf') consider(it, 0);
-    return best;
+    for (const it of this.cart) if (it.state === 'inCart') add(it, -0.4);
+    for (const it of this.items) if (it.state === 'shelf') add(it, 0);
+    return out;
   }
 
   private grab(it: Item) {
@@ -309,15 +310,12 @@ export class GroceryAisleScene implements Scene {
     } else {
       it.fromCart = false;
     }
-    const input = this.app.input;
     it.x = b.x; it.y = b.y;
-    it.grabDX = b.x - input.x;
-    it.grabDY = b.y - input.y;
+    beginCarry(it, this.app.input);
     it.state = 'held';
-    it.rot = 0;
     it.squash.kick(-6);
     this.held = it;
-    this.hovered = null;
+    this.picker.clear();
     sfx.grab();
     this.fx.burst(b.cx, b.cy, { n: 8, shape: 'puff', colors: [palette.white, palette.cream], speed: 120, gravity: -40, size: 9, life: 0.5 });
     if (!this.grabbedOnce) { this.grabbedOnce = true; this.hud.hideCoach(); }
@@ -377,7 +375,7 @@ export class GroceryAisleScene implements Scene {
       this.glintId = null;
     } else if (dup) {
       this.guide.say(`We already have ${name.toLowerCase()} in the cart — one is plenty for this sponge!`, { title: 'Already got it', tone: 'tip', mood: 'wow', ms: 4500 });
-      this.hud.nudge(it.id);
+      this.list.nudge(it.id);
       this.setCartMood('wow', 1.2);
       setTimeout(() => { if (it.state === 'inCart') { sfx.release(); it.y -= 30; this.toShelf(it); } }, 380);
     } else {
@@ -418,9 +416,9 @@ export class GroceryAisleScene implements Scene {
     for (const id of recipe.shoppingList) {
       const on = have.has(id);
       if (on) n++;
-      this.hud.setChecked(id, on);
+      this.list.setChecked(id, on);
     }
-    this.hud.setProgress(n);
+    this.list.setProgress(n);
     const anyWrong = this.cart.some((i) => i.wrong);
     this.hud.setUndo(this.cart.length > 0 && this.phase === 'play', anyWrong);
   }
@@ -434,7 +432,7 @@ export class GroceryAisleScene implements Scene {
     this.completeAt = this.t;
     this.hud.setUndo(false, false);
     this.hud.hideCoach();
-    const stars = (this.mistakes === 0 ? 3 : this.mistakes <= 2 ? 2 : 1) as 1 | 2 | 3;
+    const stars = starsFor(this.mistakes);
     game.set({ pantry: [...recipe.shoppingList] });
     game.completeStage('grocery', { timeSec: this.playTime, mistakes: this.mistakes, stars });
     setTimeout(() => {
@@ -442,7 +440,15 @@ export class GroceryAisleScene implements Scene {
       this.fx.rain(this.L.W, 160);
       this.guide.say('Everything we need for a perfect sponge! Next we’ll take it all to the kitchen.', { title: 'Shopping done!', tone: 'good', mood: 'cheer', ms: 0 });
     }, 450);
-    setTimeout(() => this.hud.showResult({ stars, timeSec: this.playTime, mistakes: this.mistakes, items: recipe.shoppingList }), 1500);
+    const m = this.mistakes;
+    setTimeout(() => this.hud.showResult({
+      ribbon: 'Basket complete!', stars,
+      verdict: m === 0 ? 'Perfect shop — not a single wrong pick!' : m <= 2 ? 'Great shopping! You spotted the sneaky ones.' : 'You got there! Read those labels carefully next time.',
+      stats: [{ value: fmtTime(this.playTime), label: 'time' }, { value: String(m), label: m === 1 ? 'wrong pick' : 'wrong picks' }],
+      items: recipe.shoppingList.map((id) => ({ img: ingredientSprite(id, 'cheer'), name: INGREDIENTS[id].name, caption: INGREDIENTS[id].role })),
+      next: { label: 'Next: Kitchen Bowl Prep', sub: 'Take it to the kitchen', onClick: () => this.next() },
+      onReplay: () => this.replay(), onHome: () => this.goHome(),
+    }), 1500);
   }
 
   // ================================================================= frame
@@ -462,20 +468,8 @@ export class GroceryAisleScene implements Scene {
     // --- Input -------------------------------------------------------------
     if (this.phase === 'play') {
       if (!this.held) {
-        const target = input.visible && !input.overDom ? this.findTarget(input.x, input.y) : null;
-        if (target !== this.hovered) {
-          this.hovered = target;
-          if (target && target !== this.lastHoverSound) { sfx.hover(); this.lastHoverSound = target; }
-        }
-        if (this.hovered) {
-          const b = this.bounds(this.hovered);
-          input.hint = 'hover';
-          input.setMagnet(b.cx, b.cy, input.usingHand ? 0.42 : 0);
-        }
-        if (input.justPressed && !input.consumed) {
-          const t = this.findTarget(input.pressX, input.pressY) ?? this.hovered;
-          if (t) this.grab(t);
-        }
+        const t = this.picker.update(this.candidates());
+        if (t) this.grab(t);
       } else {
         const over = this.overCart(input.x, input.y);
         if (over) {
@@ -526,15 +520,8 @@ export class GroceryAisleScene implements Scene {
     switch (it.state) {
       case 'held': {
         const a = INGREDIENT_ART[it.id];
-        const s = this.L.itemScale * 1.12;
         it.scale = damp(it.scale, 1.12, 14, dt);
-        it.grabDX = damp(it.grabDX, 0, 7, dt);
-        it.grabDY = damp(it.grabDY, (a.h * s) / 2, 7, dt);
-        const px = it.x;
-        it.x = damp(it.x, input.x + it.grabDX, 24, dt);
-        it.y = damp(it.y, input.y + it.grabDY, 24, dt);
-        const vx = (it.x - px) / Math.max(dt, 1e-3);
-        it.rot = damp(it.rot, clamp(vx * 0.0011, -0.5, 0.5) + Math.sin(this.t * 7) * 0.03, 12, dt);
+        followCursor(it, input, dt, this.t, (a.h * this.L.itemScale * 1.12) / 2);
         break;
       }
       case 'toCart': {

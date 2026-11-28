@@ -10,6 +10,8 @@ export interface ArtOpts {
   mood?: Mood;
   /** 0..1 — eyes closing */
   blink?: number;
+  /** Draw without serving props (e.g. butter without its plate). */
+  bare?: boolean;
 }
 
 export const LINE = 3;

@@ -65,6 +65,15 @@ class Sfx {
       { f: 262, t: 0.13, d: 0.24, g: 0.3, type: 'triangle', slide: 0.85 },
     ]);
   }
+  crack() {
+    this.play([
+      { f: 1900, t: 0, d: 0.03, g: 0.3, type: 'square', slide: 0.4 },
+      { f: 1200, t: 0.035, d: 0.04, g: 0.22, type: 'square', slide: 0.4 },
+      { f: 220, t: 0.09, d: 0.16, g: 0.35, type: 'sine', slide: 0.6 },
+    ]);
+  }
+  /** Very soft tick while pouring, pitched by how full the measure is. */
+  tick(progress: number) { this.play([{ f: 900 + progress * 700, t: 0, d: 0.035, g: 0.05, type: 'triangle' }]); }
   undo() { this.play([{ f: 880, t: 0, d: 0.16, g: 0.25, type: 'triangle', slide: 0.5 }]); }
   whoosh() { this.play([{ f: 180, t: 0, d: 0.45, g: 0.18, type: 'sawtooth', slide: 4 }]); }
   fanfare() {
