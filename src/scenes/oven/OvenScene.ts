@@ -19,6 +19,7 @@ import { Guide } from '../../ui/Guide';
 import { Checklist } from '../../ui/Checklist';
 import { StageHud, fmtTime, starsFor } from '../../ui/StageHud';
 import { el } from '../../ui/dom';
+import { race } from '../../net/RaceSession';
 
 type Phase = 'intro' | 'play' | 'complete';
 type Stage = 'preheat' | 'load' | 'bake' | 'unload' | 'reveal';
@@ -137,6 +138,11 @@ export class OvenScene implements Scene {
     if (this.app.manager.transitioning) return;
     sfx.click();
     void this.app.manager.go('landing', { kicker: 'See you soon', title: 'Back to the bakery' });
+  }
+
+  private podium() {
+    sfx.click();
+    void this.app.manager.go('podium', { kicker: 'Bake-Off', title: 'Results are in!' });
   }
 
   private decorate() {
@@ -406,7 +412,9 @@ export class OvenScene implements Scene {
         img, name,
         caption: res[id] ? '★'.repeat(res[id]!.stars) + '☆'.repeat(3 - res[id]!.stars) : 'skipped',
       })),
-      next: { label: 'Decorate your cake!', sub: 'Bonus stage', onClick: () => this.decorate() },
+      next: race.active
+        ? { label: 'See the results', sub: 'Bake-Off podium', onClick: () => this.podium() }
+        : { label: 'Decorate your cake!', sub: 'Bonus stage', onClick: () => this.decorate() },
       onReplay: () => this.bakeAgain(), onHome: () => this.goHome(),
     }), 2600);
   }
@@ -511,6 +519,7 @@ export class OvenScene implements Scene {
     }
     if (this.baking && this.open < 0.3) {
       this.bakeMin += dt * BAKE_SPEED * clamp(this.curTemp / this.setTemp, 0.3, 1);
+      if (race.racing) race.reportFrac((2 + clamp(this.bakeMin / this.recipeBake.done[0])) / 4);
       const b = this.recipeBake;
       if (this.bakeMin > 17) this.say('smell', () => this.guide.say('Mmm, smell that? When the top looks golden, pull the door handle down and we’ll test it.', { title: 'Smells amazing', tone: 'tip', mood: 'wow', ms: 6500 }));
       if (this.bakeMin > b.done[1]) this.say('dark', () => this.guide.say('It’s getting dark — open the door and take it out soon!', { title: 'Hurry!', tone: 'oops', mood: 'wow', ms: 5000 }));

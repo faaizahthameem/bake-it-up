@@ -93,6 +93,12 @@ export class LandingScene implements Scene {
       el('span', { class: 'btn-start-label' }, 'Start Baking'),
       el('span', { class: 'btn-start-arrow', html: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' }));
     start.addEventListener('click', () => this.start());
+    const friends = el('button', { class: 'btn-friends', type: 'button' },
+      el('span', { class: 'bf-avs', html: '<i></i><i></i><i></i>' }), el('span', {}, 'Play with friends'));
+    friends.addEventListener('click', () => {
+      sfx.unlock(); sfx.click();
+      void this.app.manager.go('lobby', { kicker: 'Multiplayer', title: 'Bake-Off!', subtitle: 'Race your friends to the perfect sponge' });
+    });
 
     const copy = el('section', { class: 'hero-copy' },
       el('div', { class: 'badge' }, el('img', { src: mascotSprite('cheer'), alt: '' }), 'A cozy hand-tracked baking adventure'),
@@ -104,7 +110,7 @@ export class LandingScene implements Scene {
         el('div', { class: 'control-head' }, 'How do you want to play?'),
         el('div', { class: 'control-cards' }, this.cards.hand, this.cards.mouse),
         this.statusEl),
-      el('div', { class: 'cta-row' }, start),
+      el('div', { class: 'cta-row' }, start, friends),
     );
 
     this.cake = createFitCanvas('hero-cake');

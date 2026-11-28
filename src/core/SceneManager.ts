@@ -32,6 +32,8 @@ export class SceneManager {
   private sceneHost: HTMLDivElement;
   private curtain: HTMLDivElement;
   private busy = false;
+  /** Called whenever a new scene is mounted (multiplayer progress uses this). */
+  onChange: ((key: string) => void) | null = null;
 
   constructor(parent: HTMLElement, private factories: Record<string, SceneFactory>) {
     this.sceneHost = el('div', { class: 'scene-host' });
@@ -84,6 +86,7 @@ export class SceneManager {
     this.current = factory();
     this.currentKey = key;
     this.current.mount(this.sceneHost);
+    this.onChange?.(key);
   }
 
   update(dt: number, now: number) { this.current?.update(dt, now); }

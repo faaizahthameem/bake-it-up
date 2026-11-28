@@ -14,6 +14,11 @@ import { PrepScene } from './scenes/prep/PrepScene';
 import { MixingScene } from './scenes/mixing/MixingScene';
 import { OvenScene } from './scenes/oven/OvenScene';
 import { DecorateScene } from './scenes/decorate/DecorateScene';
+import { LobbyScene } from './scenes/LobbyScene';
+import { PodiumScene } from './scenes/PodiumScene';
+import { race } from './net/RaceSession';
+import { RivalPanel, runCountdown } from './ui/RaceUi';
+import { ingredientSprite } from './art/sprites';
 
 async function boot() {
   applyPaletteToCSS();
@@ -30,9 +35,28 @@ async function boot() {
     mixing: () => new MixingScene(app),
     oven: () => new OvenScene(app),
     decorate: () => new DecorateScene(app),
+    lobby: () => new LobbyScene(app),
+    podium: () => new PodiumScene(app),
   });
+  app.manager.onChange = (key) => race.onScene(key);
   app.cam = new WebcamPreview(input, root);
   app.cursor = new CursorOverlay(input, root);
+  const rivals = new RivalPanel(root, input);
+
+  // Multiplayer: everyone runs the same countdown, then starts the race together.
+  race.on('start', async () => {
+    await runCountdown(root);
+    game.resetRun();
+    race.beginRacing();
+    void app.manager.go('grocery', {
+      kicker: 'Bake-Off · Stage 1 of 4', title: 'Grocery Aisle Run', subtitle: 'Race your friends to the oven!',
+      icons: game.state.recipe.shoppingList.map((id) => ingredientSprite(id)),
+    });
+  });
+  race.on('rematch', () => {
+    game.resetRun();
+    void app.manager.go('lobby', { kicker: 'Rematch!', title: 'Back to the lobby' });
+  });
 
   // Sound toggle (global)
   const sound = el('button', { class: 'icon-btn sound-btn', type: 'button', 'aria-label': 'Toggle sound' });
@@ -55,7 +79,9 @@ async function boot() {
   // Dev shortcuts: ?scene=grocery jumps straight into the stage.
   const params = new URLSearchParams(location.search);
   const wanted = params.get('scene') ?? '';
-  const startScene = ['grocery', 'prep', 'mixing', 'oven', 'decorate'].includes(wanted) ? wanted : 'landing';
+  const room = params.get('room');
+  if (room) race.pendingJoin = room;
+  const startScene = room ? 'lobby' : ['grocery', 'prep', 'mixing', 'oven', 'decorate', 'lobby'].includes(wanted) ? wanted : 'landing';
   await app.manager.go(startScene);
 
   let last = performance.now();
@@ -66,12 +92,13 @@ async function boot() {
     app.manager.update(dt, now);
     input.postUpdate(dt);
     app.cam.render();
+    rivals.render();
     app.cursor.render(dt);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
 
-  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bake = { app, game, input };
+  if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__bake = { app, game, input, race };
 }
 
 void boot();

@@ -18,6 +18,7 @@ import { Guide } from '../../ui/Guide';
 import { Checklist } from '../../ui/Checklist';
 import { StageHud, fmtTime, starsFor } from '../../ui/StageHud';
 import { el } from '../../ui/dom';
+import { race } from '../../net/RaceSession';
 
 type Phase = 'intro' | 'play' | 'complete';
 type ToolId = 'whisk' | 'spatula';
@@ -338,6 +339,7 @@ export class MixingScene implements Scene {
     }
 
     this.progress[this.cur] = Math.min(1, this.progress[this.cur] + (ad * zf) / (Math.PI * 2 * st.circles));
+    if (race.racing) race.reportFrac((this.cur + this.progress[this.cur]) / STEPS.length);
     if (this.progress[this.cur] >= 1 && this.cur < 2) this.completeStep();
   }
 
