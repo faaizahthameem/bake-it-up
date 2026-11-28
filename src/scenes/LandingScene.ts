@@ -9,6 +9,8 @@ import { blinkAmount } from '../art/style';
 import { ingredientSprite, decorSprite, type DecorId } from '../art/sprites';
 import type { IngredientId } from '../data/ingredients';
 import { el } from '../ui/dom';
+import { RECIPES } from '../data/recipes';
+import { checkRecipe, geminiEnabled } from '../core/gemini';
 
 const LOGO = ['B', 'a', 'k', 'e', 'I', 't', 'U', 'p'] as const;
 
@@ -38,6 +40,9 @@ export class LandingScene implements Scene {
   private statusEl!: HTMLElement;
   private cards: Record<ControlMode, HTMLButtonElement> = {} as never;
   private starting = false;
+  private startLabel!: HTMLElement;
+  private recipeStatus!: HTMLElement;
+  private checking = false;
 
   constructor(private app: App) {}
 
@@ -86,7 +91,7 @@ export class LandingScene implements Scene {
     this.statusEl = el('div', { class: 'control-status', role: 'status' });
 
     const start = el('button', { class: 'btn-start', type: 'button' },
-      el('span', { class: 'btn-start-label' }, 'Start Baking'),
+      this.startLabel = el('span', { class: 'btn-start-label' }, 'Start Baking'),
       el('span', { class: 'btn-start-arrow', html: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M5 12h12M12 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' }));
     start.addEventListener('click', () => this.start());
 
@@ -97,6 +102,7 @@ export class LandingScene implements Scene {
         el('div', { class: 'control-head' }, 'How do you want to play?'),
         el('div', { class: 'control-cards' }, this.cards.hand, this.cards.mouse),
         this.statusEl),
+      geminiEnabled() ? this.recipeBox() : null,
       el('div', { class: 'cta-row' }, start),
     );
 
@@ -114,6 +120,60 @@ export class LandingScene implements Scene {
     this.app.cursor.showForPointer = false;
     this.app.cam.setPlacement('bottom-right');
     this.selectMode(this.mode, false);
+  }
+
+  /** "Bake your own" box: Gemini checks the recipe can be made with what's in the kitchen. */
+  private recipeBox() {
+    // Each visit starts from the default recipe until a new one is approved.
+    game.set({ recipe: RECIPES.classicSponge });
+    const input = el('input', {
+      class: 'recipe-input', type: 'text', maxlength: '300',
+      placeholder: 'e.g. Victoria sponge, pound cake, cupcakes…', 'aria-label': 'Your recipe',
+    });
+    const check = el('button', { class: 'recipe-check', type: 'button' }, 'Check');
+    this.recipeStatus = el('div', { class: 'control-status recipe-status', role: 'status' });
+    const run = async () => {
+      if (this.checking) return;
+      const text = input.value.trim();
+      if (!text) { this.recipeSay('Type a recipe you’d like to bake first!', 'bad'); input.focus(); return; }
+      this.checking = true;
+      check.disabled = true;
+      sfx.unlock(); sfx.click();
+      this.recipeSay('Chef Bun is reading your recipe…', 'wait');
+      const v = await checkRecipe(text);
+      this.checking = false;
+      check.disabled = false;
+      if (v.ok) {
+        game.set({ recipe: v.recipe });
+        this.startLabel.textContent = `Bake ${v.recipe.name}`;
+        this.recipeSay(`Yes, we can make it! ${v.message}`, 'ok');
+      } else {
+        game.set({ recipe: RECIPES.classicSponge });
+        this.startLabel.textContent = 'Start Baking';
+        this.recipeSay(`${v.message} Try a different recipe!`, 'bad');
+        input.select();
+      }
+    };
+    check.addEventListener('click', () => void run());
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void run(); });
+    // Editing after an answer means the old verdict no longer applies.
+    input.addEventListener('input', () => {
+      if (game.state.recipe.id !== RECIPES.classicSponge.id) {
+        game.set({ recipe: RECIPES.classicSponge });
+        this.startLabel.textContent = 'Start Baking';
+      }
+      this.recipeSay('', 'ok');
+    });
+    return el('div', { class: 'recipe-pick' },
+      el('div', { class: 'control-head' }, 'What do you want to bake?'),
+      el('div', { class: 'recipe-row' }, input, check),
+      this.recipeStatus);
+  }
+
+  private recipeSay(text: string, tone: 'ok' | 'wait' | 'bad') {
+    if (text && tone !== 'wait') { if (tone === 'ok') sfx.correct(); else sfx.wrong(); }
+    this.recipeStatus.textContent = text;
+    this.recipeStatus.dataset.tone = tone;
   }
 
   private controlCard(mode: ControlMode, title: string, desc: string, icon: string) {
@@ -167,7 +227,7 @@ export class LandingScene implements Scene {
   }
 
   private start() {
-    if (this.starting) return;
+    if (this.starting || this.checking) return;
     this.starting = true;
     sfx.unlock();
     sfx.click();
