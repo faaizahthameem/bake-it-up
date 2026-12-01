@@ -1,16 +1,15 @@
 BakeItUp
-BakeItUp is a cozy browser game where you shop for ingredients, mix batter or fold pastry dough, and bake your creation. Play with a mouse, touchscreen, or webcam. With hand controls, move your hand to steer and pinch to grab. Chef Bun guides you through each step and explains the science behind it.
-How to play
-Start with a Classic Vanilla Sponge or type in a dessert for Gemini to turn into a playable recipe. If the kitchen can’t make it, Chef Bun suggests something else.
-1. Shop. Find the ingredients on your list and add them to your cart.
-2. Prep. Weigh ingredients and add them in order.
-3. Mix or laminate. Whisk and fold batter, or roll and fold chilled pastry dough.
-4. Bake. Set the oven temperature and take your dessert out when it’s ready.
-Earn up to three stars per stage. After baking, add frosting and toppings, then save a PNG of your creation.
+Pinch an egg. Whisk with your hand. Race your friends to the oven.
+
+BakeItUp is a browser baking game that turns your webcam into a controller. Move your hand to steer, pinch to grab ingredients, and make circles to whisk. You can also play with a mouse or touchscreen.
+From grocery aisle to oven
+Grab the ingredients on your shopping list, weigh them, then whisk batter or roll and fold pastry dough. Chef Bun explains the baking science as you go, including why keeping butter cold matters for croissants. Each stage earns up to three stars, and you can decorate your finished bake and save a photo.
+
+Start with a Classic Vanilla Sponge or type in something you’ve been craving, like lemon cupcakes. Gemini checks what the kitchen can handle and turns your request into a playable recipe. If it’s out of reach, Chef Bun suggests another dessert.
 Bake-Off
-Race with 2–4 players using a room code or invite link. The host picks the recipe, and players place in the order they finish baking. Afterward, share photos in the results gallery or start a rematch.
-Tech Stack
-- TypeScript, Vite, and Canvas 2D power the game loop and draw the kitchen, ingredients, and animations. The menus and controls use HTML and CSS.
-- MediaPipe Hand Landmarker tracks your hands through the webcam. Custom gesture logic turns pinches into grabs and circular hand movements into whisking. Camera video stays in your browser.
-- Google Gemini checks whether the kitchen can make your requested dessert and generates the ingredients, quantities, and oven settings for a playable recipe. A Vercel serverless function keeps the API key on the server.
-- PeerJS and WebRTC sync race progress between players. If a direct connection fails, a Vercel function relays updates and stores room data temporarily in Upstash Redis.
+Invite up to three friends with a room code or link. Everyone bakes the same recipe, and the first person to finish the oven stage wins. Share your decorated desserts in the results gallery, then run it back with a rematch.
+How we built it
+- Hand tracking. MediaPipe gives us hand landmarks from the webcam. We use them to recognize pinches, drag ingredients, and measure the speed of circular whisking motions. Video stays in the browser.
+- Game engine. We built the game loop, collision detection, and stage logic in TypeScript. Canvas 2D draws the kitchen and animations, while Vite runs the project locally and builds it for deployment.
+- Custom recipes. Gemini generates ingredient amounts and oven settings that the game can use. A Vercel function handles recipe requests and keeps the API key server-side.
+- Multiplayer. PeerJS and WebRTC sync race progress across devices. When players can’t connect directly, a Vercel function relays updates using Upstash Redis.
