@@ -9,3 +9,8 @@ Start with a Classic Vanilla Sponge or type in a dessert for Gemini to turn into
 Earn up to three stars per stage. After baking, add frosting and toppings, then save a PNG of your creation.
 Bake-Off
 Race with 2–4 players using a room code or invite link. The host picks the recipe, and players place in the order they finish baking. Afterward, share photos in the results gallery or start a rematch.
+Tech Stack
+- TypeScript, Vite, and Canvas 2D power the game loop and draw the kitchen, ingredients, and animations. The menus and controls use HTML and CSS.
+- MediaPipe Hand Landmarker tracks your hands through the webcam. Custom gesture logic turns pinches into grabs and circular hand movements into whisking. Camera video stays in your browser.
+- Google Gemini checks whether the kitchen can make your requested dessert and generates the ingredients, quantities, and oven settings for a playable recipe. A Vercel serverless function keeps the API key on the server.
+- PeerJS and WebRTC sync race progress between players. If a direct connection fails, a Vercel function relays updates and stores room data temporarily in Upstash Redis.
